@@ -757,8 +757,10 @@ do_ping() {
 	local tmp_dir="$STATE_DIR/ping_work.$$"
 	mkdir -p "$tmp_dir"
 
-	( probe_egress_cn > "$tmp_dir/egress_cn.json" ) &
-	( probe_egress_global > "$tmp_dir/egress_global.json" ) &
+	if [ -z "$CLI_HOST" ]; then
+		( probe_egress_cn > "$tmp_dir/egress_cn.json" ) &
+		( probe_egress_global > "$tmp_dir/egress_global.json" ) &
+	fi
 
 	for section in $(uci -q show speedcenter 2>/dev/null | sed -n 's/^speedcenter\.\([^.=]*\)=target$/\1/p'); do
 		name=$(uci -q get "speedcenter.$section.name")
@@ -772,6 +774,27 @@ do_ping() {
 			continue
 		fi
 		idx=$((idx + 1))
+		if [ -n "$CLI_HOST" ] && [ "$host" != "$CLI_HOST" ]; then
+			local existing=""
+			if [ -n "$old_ping" ]; then
+				existing=$(jsonfilter -s "$old_ping" -e "@.${region}[*]" 2>/dev/null | grep -F "\"host\":\"$host\"" | head -n 1)
+			fi
+			if [ -n "$existing" ]; then
+				printf '%s\n' "$existing" > "$tmp_dir/${region}_${idx}.json"
+			else
+				json_init
+				json_add_string name "$name"
+				json_add_string host "$host"
+				json_add_string ip "$ip"
+				json_add_string mode "$mode"
+				json_add_double current 0
+				json_add_double loss 0
+				json_add_array samples
+				json_close_array
+				printf '%s\n' "$(json_dump)" > "$tmp_dir/${region}_${idx}.json"
+			fi
+			continue
+		fi
 		local prev_s=""
 		if [ -n "$old_ping" ]; then
 			prev_s=$(jsonfilter -s "$old_ping" -e "@.${region}[*]" 2>/dev/null | grep -F "\"host\":\"$host\"" | head -n 1 | sed -n 's/.*"samples":\[\([^]]*\)\].*/\1/p' | tr ',' ' ' | awk '{for(i=(NF>11?NF-10:1);i<=NF;i++) printf "%s ", $i}')
@@ -809,8 +832,13 @@ do_ping() {
 	fi
 
 	local e_cn e_gl
-	e_cn=$(cat "$tmp_dir/egress_cn.json" 2>/dev/null)
-	e_gl=$(cat "$tmp_dir/egress_global.json" 2>/dev/null)
+	if [ -n "$CLI_HOST" ] && [ -n "$old_ping" ]; then
+		e_cn=$(jsonfilter -s "$old_ping" -e '@.egress.cn' 2>/dev/null)
+		e_gl=$(jsonfilter -s "$old_ping" -e '@.egress.global' 2>/dev/null)
+	else
+		e_cn=$(cat "$tmp_dir/egress_cn.json" 2>/dev/null)
+		e_gl=$(cat "$tmp_dir/egress_global.json" 2>/dev/null)
+	fi
 	[ -z "$e_cn" ] && e_cn='{"ip":"","loc":""}'
 	[ -z "$e_gl" ] && e_gl='{"ip":"","loc":""}'
 
@@ -822,6 +850,7 @@ CLI_ENGINE=""
 CLI_REGION=""
 CLI_SOURCE=""
 CLI_CN_NODE=""
+CLI_HOST=""
 while [ $# -gt 0 ]; do
 	case "$1" in
 		--start) ACTION=start; shift ;;
@@ -830,6 +859,7 @@ while [ $# -gt 0 ]; do
 		--region) CLI_REGION="$2"; shift 2 ;;
 		--server-source) CLI_SOURCE="$2"; shift 2 ;;
 		--cn-node) CLI_CN_NODE="$2"; shift 2 ;;
+		--host) CLI_HOST="$2"; shift 2 ;;
 		*) shift ;;
 	esac
 done

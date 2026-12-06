@@ -37,7 +37,7 @@
       ['aliyun', '阿里云 · 多线节点']
     ].map(function (o) { return h('option', { value: o[0], text: o[1] }); }));
 
-    var phaseChip = h('span', { class: 'sc-chip', text: '' });
+    var phaseChip = h('span', { class: 'sc-chip', id: 'sc-phase-chip', text: '' });
     var serverChip = h('span', { class: 'sc-chip', text: '节点：自动选择' });
     var ipChip = h('span', { class: 'sc-chip sc-chip-ip', id: 'sc-ip-chip', text: '' });
     var gaugeBox = h('div', { class: 'sc-gauge', id: 'sc-gauge', 'data-gauge': 'main' }, [gauge.svg]);
@@ -91,21 +91,36 @@
     // --- compare strip (read-only summary; no controls)
     var rows = {};
     function compareRow(key) {
+      var egTxt = h('span', { class: 'sc-egress-txt' });
+      var egCopy = h('span', { class: 'sc-egress-cp' }, [U.icon('copy', 11)]);
+      var copyTimer = null;
       var r = rows[key] = {
         dl: h('b', { id: 'sc-dl-' + key, text: '--' }), ul: h('b', { id: 'sc-up-' + key, text: '--' }),
         dlUnit: h('small', { text: U.unitLabel(S.unit) }), ulUnit: h('small', { text: U.unitLabel(S.unit) }),
         ping: h('b', { id: 'sc-ping-' + key, text: '--' }),
         server: h('span', { class: 'sc-row-server', id: 'sc-server-' + key, text: '尚未测速' }),
-        egress: h('span', {
+        egressTxt: egTxt,
+        egress: h('button', {
+          type: 'button',
           class: 'sc-egress-badge',
           id: 'sc-egress-' + key,
           title: '点击复制出口 IP',
           style: { display: 'none' },
           onclick: function () {
             var eg = (S.ping && S.ping.egress && S.ping.egress[key]) || {};
-            if (eg.ip) U.copyText(eg.ip, '出口 IP');
+            if (eg.ip) U.copyText(eg.ip, '出口 IP', function () {
+              r.egress.classList.add('copied');
+              egCopy.innerHTML = '';
+              egCopy.appendChild(U.icon('check', 11));
+              clearTimeout(copyTimer);
+              copyTimer = setTimeout(function () {
+                r.egress.classList.remove('copied');
+                egCopy.innerHTML = '';
+                egCopy.appendChild(U.icon('copy', 11));
+              }, 1200);
+            });
           }
-        }),
+        }, [U.icon(key === 'cn' ? 'direct' : 'globe', 11), egTxt, egCopy]),
         base: h('span', { class: 'sc-baseline', id: 'sc-baseline-' + key })
       };
       r.node = h('div', { class: 'sc-region ' + key }, [
@@ -138,7 +153,7 @@
     }
     var spinSvg = '<svg class="sc-spin" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>';
     var radarSvg = '<svg class="sc-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a10 10 0 1 0 10 10M12 6a6 6 0 1 0 6 6m-6-2a2 2 0 1 0 2 2m-2 0l5-5"/></svg>';
-    var probeBtn = h('button', { class: 'sc-btn primary sm', id: 'sc-ping-all', onclick: A.startPing });
+    var probeBtn = h('button', { class: 'sc-btn primary sm', id: 'sc-ping-all', onclick: function () { A.startPing('both'); } });
     function setProbeBtn(probing) {
       probeBtn.disabled = !!probing;
       probeBtn.innerHTML = probing ? spinSvg + '<span>探测中…</span>' : radarSvg + '<span>全部探测</span>';
@@ -147,7 +162,7 @@
 
     var latencySec = h('div', { class: 'sc-latency-sec sc-animate-in', id: 'sc-latency-sec' }, [
       h('div', { class: 'sc-sec-head' }, [
-        h('div', { class: 'sc-sec-title' }, [h('h2', { class: 'sc-toolbar-title', text: '常用网站延迟' }), h('span', { class: 'hint', text: '国内直连 · 海外按路由并发探测' })]),
+        h('div', { class: 'sc-sec-title' }, [h('h2', { class: 'sc-toolbar-title', text: '常用网站延迟' }), h('span', { class: 'hint', text: '国内直连 · 海外并发 · 点击卡片可单独探测' })]),
         probeBtn
       ]),
       h('div', { class: 'sc-ping-grid' }, [
@@ -156,20 +171,29 @@
       ])
     ]);
 
-    function pingRow(it, key, probing, pop) {
+    function pingRow(it, key, rowProbing, pop, idx) {
       var ok = typeof it.current === 'number' && it.current > 0, g = U.pingGrade(ok ? it.current : null);
+      var timedOut = !ok && it.samples && it.samples.length > 0 && it.loss >= 100;
       var samples = (it.samples || []).filter(function (v) { return typeof v === 'number' && v > 0; });
-      var tip = samples.length
-        ? '最近 ' + samples.length + ' 次: ' + samples.slice(-5).map(function (v) { return Math.round(v) + 'ms'; }).join(' / ') + (it.loss ? ' · 丢包 ' + Math.round(it.loss) + '%' : '')
-        : '';
-      var bars = !probing ? C.miniBars(it.samples) : null;
-      var valNode = probing
+      var tip = '点击单独探测 ' + it.name + (timedOut ? ' · 当前超时/不可达 (100% 丢包)' : samples.length
+        ? ' · 最近 ' + samples.length + ' 次: ' + samples.slice(-5).map(function (v) { return Math.round(v) + 'ms'; }).join(' / ')
+        : '');
+      var bars = !rowProbing ? C.miniBars(it.samples) : null;
+      var valNode = rowProbing
         ? h('span', { class: 'sc-ping-val probing' }, [h('span', { class: 'sc-dots' }, [h('i'), h('i'), h('i')])])
         : h('div', { class: 'sc-ping-right' }, [
             bars,
-            h('span', { class: 'sc-ping-val ' + g.cls + (pop && ok ? ' sc-val-pop' : ''), text: ok ? U.fmt(it.current, 0) + ' ms' : '--' })
+            h('span', { class: 'sc-ping-val ' + (timedOut ? 'bad' : g.cls) + (pop && ok ? ' sc-val-pop' : ''), text: ok ? U.fmt(it.current, 0) + ' ms' : (timedOut ? '超时' : '--') })
           ]);
-      return h('div', { class: 'sc-ping-row ' + (probing ? 'probing ' : '') + g.cls, title: tip }, [
+      return h('div', {
+        class: 'sc-ping-row ' + (rowProbing ? 'probing ' : '') + (timedOut ? 'bad' : g.cls) + (pop ? ' sc-row-pop' : ''),
+        style: { '--sc-i': idx || 0 },
+        title: tip,
+        role: 'button',
+        tabindex: '0',
+        onclick: function () { if (!S.probing) A.startPing(key, it.host, it.name); },
+        onkeydown: function (ev) { if ((ev.key === 'Enter' || ev.key === ' ') && !S.probing) { ev.preventDefault(); A.startPing(key, it.host, it.name); } }
+      }, [
         h('div', { class: 'sc-ping-ident' }, [U.siteIcon(it.name, it.host, key), h('div', { class: 'sc-ping-meta' }, [
           h('div', { class: 'sc-ping-name', text: it.name }),
           h('div', { class: 'sc-ping-host', text: it.host })
@@ -178,8 +202,9 @@
       ]);
     }
 
-    var node = h('div', { class: 'sc-view' }, [stage, compare, latencySec]);
-    var wasRunning = false, flashTimer = null, wasProbing = false, pingSig = '';
+    var focusFold = h('div', { class: 'sc-focus-fold' }, [h('div', { class: 'sc-focus-inner' }, [compare, latencySec])]);
+    var node = h('div', { class: 'sc-view' }, [stage, focusFold]);
+    var wasRunning = false, flashTimer = null, wasProbing = false, wasProbingHost = '', pingSig = '';
 
     function activeKey() {
       return S.region === 'global' ? 'global' : 'cn';
@@ -292,7 +317,7 @@
         r.ulUnit.textContent = uLabel;
         r.ping.textContent = x.ping ? U.fmt(x.ping, 0) : '--';
         r.server.textContent = (x.server || '尚未测速') + (x.ip ? ' · 节点 ' + x.ip : '');
-        r.egress.textContent = eg.ip ? ('出口 ' + eg.ip + (eg.loc ? ' · ' + eg.loc : '')) : '';
+        r.egressTxt.textContent = eg.ip ? ('出口 ' + eg.ip + (eg.loc ? ' · ' + eg.loc : '')) : '';
         r.egress.style.display = eg.ip ? '' : 'none';
         r.node.classList.toggle('active', k === key);
         r.base.innerHTML = '';
@@ -303,11 +328,13 @@
       });
 
       // embedded website latency
-      var curPingSig = JSON.stringify(S.ping) + ':' + !!S.probing;
+      var curPingSig = JSON.stringify(S.ping) + ':' + !!S.probing + ':' + (S.probingHost || '');
       if (curPingSig !== pingSig) {
-        var pop = wasProbing && !S.probing;
+        var finishedNow = wasProbing && !S.probing;
+        var prevHost = wasProbingHost;
         pingSig = curPingSig;
         wasProbing = !!S.probing;
+        wasProbingHost = S.probingHost || '';
         setProbeBtn(S.probing);
         ['cn', 'global'].forEach(function (k) {
           var list = (S.ping && S.ping[k]) || [], eg = egress[k] || {};
@@ -315,10 +342,15 @@
           pingEgress[k].style.display = eg.ip ? '' : 'none';
           pingLists[k].innerHTML = '';
           if (!list.length) pingLists[k].appendChild(h('div', { class: 'sc-empty', text: '尚未探测，点击右上角「全部探测」' }));
-          list.forEach(function (it) { pingLists[k].appendChild(pingRow(it, k, !!S.probing, pop)); });
+          list.forEach(function (it, idx) {
+            var rowProbing = !!S.probing && (!S.probingHost || S.probingHost === it.host);
+            var pop = finishedNow && (!prevHost || prevHost === it.host);
+            pingLists[k].appendChild(pingRow(it, k, rowProbing, pop, idx));
+          });
           var v = list.map(function (item) { return item.current; }).filter(function (x) { return typeof x === 'number' && x > 0; });
           var avg = v.length ? v.reduce(function (a, b) { return a + b; }, 0) / v.length : null;
-          pingSums[k].textContent = S.probing
+          var groupProbing = !!S.probing && (!S.probingHost || list.some(function (it) { return it.host === S.probingHost; }));
+          pingSums[k].textContent = groupProbing
             ? '探测中…'
             : (avg == null ? '--' : '均值 ' + U.fmt(avg, 0) + ' ms') + ' · ' + v.length + '/' + list.length;
         });
@@ -558,14 +590,24 @@
     var retention = h('input', { type: 'number', min: '1', max: '365', value: String(cfg.retention || 30) });
     var baseline = h('input', { type: 'number', min: '0', max: '100000', value: String(cfg.baselineMbps || 0) });
 
+    var saveLabel = h('span', { text: '保存设置' });
+    var saveIcon = h('span', { class: 'sc-btn-ico' }, [U.icon('save', 15)]);
     var saveBtn = h('button', { class: 'sc-btn primary', onclick: function () {
       saveBtn.disabled = true;
       A.saveConfig({
         engine: engine.value, serverSource: source.value, cnServerList: cnList.value, globalServerList: glList.value,
         targets: targets.value, schedule: schedule.value, retention: Number(retention.value) || 30, baselineMbps: Number(baseline.value) || 0
-      }).then(function () { saveBtn.disabled = false; U.toast('设置已保存'); })
-        .catch(function (e) { saveBtn.disabled = false; U.toast('保存失败: ' + e, true); });
-    } }, [U.icon('save', 15), h('span', { text: '保存设置' })]);
+      }).then(function () {
+        saveBtn.disabled = false;
+        U.toast('设置已保存');
+        saveIcon.innerHTML = ''; saveIcon.appendChild(U.icon('check', 15));
+        saveLabel.textContent = '已保存';
+        setTimeout(function () {
+          saveIcon.innerHTML = ''; saveIcon.appendChild(U.icon('save', 15));
+          saveLabel.textContent = '保存设置';
+        }, 1200);
+      }).catch(function (e) { saveBtn.disabled = false; U.toast('保存失败: ' + e, true); });
+    } }, [saveIcon, saveLabel]);
 
     function sec(title, hint, body) {
       return h('div', { class: 'sc-card sc-animate-in' }, [h('div', { class: 'sc-card-title' }, [h('h2', { text: title }), h('span', { class: 'hint', text: hint })]), body]);

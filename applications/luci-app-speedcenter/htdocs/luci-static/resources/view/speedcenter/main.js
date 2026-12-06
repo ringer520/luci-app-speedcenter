@@ -4,7 +4,7 @@
 'require ui';
 
 const SC_BASE = 'speedcenter/';
-const SC_VER = '5.5.0';
+const SC_VER = '5.7.0';
 
 function verUrl(file) {
 	const u = L.resource(SC_BASE + file);
@@ -19,7 +19,7 @@ const callPing = rpc.declare({ object: 'speedcenter', method: 'ping', expect: { 
 const callConfig = rpc.declare({ object: 'speedcenter', method: 'config', expect: { '': {} } });
 const callStart = rpc.declare({ object: 'speedcenter', method: 'start', params: [ 'engine', 'region', 'server_source', 'cn_node' ], expect: { '': {} } });
 const callStop = rpc.declare({ object: 'speedcenter', method: 'stop', expect: { '': {} } });
-const callPingStart = rpc.declare({ object: 'speedcenter', method: 'ping_start', params: [ 'region' ], expect: { '': {} } });
+const callPingStart = rpc.declare({ object: 'speedcenter', method: 'ping_start', params: [ 'region', 'host' ], expect: { '': {} } });
 const callSave = rpc.declare({
 	object: 'speedcenter',
 	method: 'save',
@@ -100,7 +100,7 @@ return view.extend({
 			getPing: () => callPing(),
 			startSpeed: (opts) => callStart(opts.engine, opts.region, opts.serverSource || 'auto', opts.cnNode || 'auto'),
 			stopSpeed: () => callStop(),
-			startPing: (region) => callPingStart(region)
+			startPing: (region, host) => callPingStart(region || 'both', host || '')
 		};
 
 		setTimeout(() => {

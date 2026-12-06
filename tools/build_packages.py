@@ -19,7 +19,7 @@ ROOT = os.path.dirname(HERE)
 DIST = os.path.join(ROOT, "dist")
 os.makedirs(DIST, exist_ok=True)
 
-VERSION = "0.3.0"
+VERSION = "0.4.0"
 RELEASE = "1"
 PKGVER = f"{VERSION}-r{RELEASE}"         # apk style; ipk accepts it too
 MAINTAINER = "SpeedCenter contributors <speedcenter@example.com>"

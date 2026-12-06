@@ -13,7 +13,7 @@
     var S = {
       tab: 'overview', region: 'cn', cnNode: 'auto', unit: initUnit, theme: 'auto', config: {},
       status: { running: false, progress: 0, phase: '', live: {}, lastResult: null },
-      ping: { updated: 0, egress: { cn: {}, global: {} }, cn: [], global: [] }, probing: false,
+      ping: { updated: 0, egress: { cn: {}, global: {} }, cn: [], global: [] }, probing: false, probingHost: '',
       history: [], historyRange: 'all', historyRegion: 'all', lastHist: { cn: null, global: null }, lastEpoch: 0,
       series: { cn: { dl: [], ul: [] }, global: { dl: [], ul: [] } }
     };
@@ -82,35 +82,39 @@
         adapter.stopSpeed().then(function () { S.status.running = false; rerenderView(); }).catch(function () {});
       },
 
-      startPing: function () {
+      startPing: function (region, host, label) {
         if (S.probing) return;
+        var reg = (typeof region === 'string' && (region === 'cn' || region === 'global' || region === 'both')) ? region : 'both';
+        var targetHost = (typeof host === 'string' && host) ? host : '';
         var prevUpdated = Number((S.ping && S.ping.updated) || 0), prevSig = JSON.stringify(S.ping);
         var startedAt = Date.now();
         S.probing = true;
+        S.probingHost = targetHost;
         rerenderView();
         clearTimeout(pingPollTimer);
-        adapter.startPing('both').then(function () {
-          U.toast('正在探测站点延迟与双线出口 IP…');
+        adapter.startPing(reg, targetHost).then(function () {
+          U.toast(targetHost ? ('正在探测 ' + (label || targetHost) + '…') : '正在探测站点延迟与双线出口 IP…');
           function checkPing() {
             adapter.getPing().then(function (d) {
               d = d || { updated: 0, egress: { cn: {}, global: {} }, cn: [], global: [] };
-              var done = (Number(d.updated || 0) > prevUpdated) || (JSON.stringify(d) !== prevSig && Date.now() - startedAt > 1400);
+              var done = (Number(d.updated || 0) > prevUpdated) || (JSON.stringify(d) !== prevSig && Date.now() - startedAt > 900);
               S.ping = d;
               if (done || Date.now() - startedAt >= 9000) {
                 S.probing = false;
+                S.probingHost = '';
                 rerenderView();
-                if (done) U.toast('延迟与出口 IP 探测完成');
+                if (done) U.toast(targetHost ? ((label || targetHost) + ' 延迟已更新') : '延迟与出口 IP 探测完成');
               } else {
                 rerenderView();
-                pingPollTimer = setTimeout(checkPing, 700);
+                pingPollTimer = setTimeout(checkPing, targetHost ? 450 : 700);
               }
             }).catch(function () {
-              if (Date.now() - startedAt >= 9000) { S.probing = false; rerenderView(); }
+              if (Date.now() - startedAt >= 9000) { S.probing = false; S.probingHost = ''; rerenderView(); }
               else pingPollTimer = setTimeout(checkPing, 800);
             });
           }
-          pingPollTimer = setTimeout(checkPing, 900);
-        }).catch(function (e) { S.probing = false; rerenderView(); U.toast('探测失败: ' + e, true); });
+          pingPollTimer = setTimeout(checkPing, targetHost ? 500 : 900);
+        }).catch(function (e) { S.probing = false; S.probingHost = ''; rerenderView(); U.toast('探测失败: ' + e, true); });
       },
 
       refreshPing: function () {
@@ -215,19 +219,33 @@
     function renderTabs() {
       tabsBox.innerHTML = '';
       TABS.forEach(function (t) {
-        tabsBox.appendChild(h('button', { class: 'sc-tab' + (S.tab === t[0] ? ' active' : ''), onclick: function () { go(t[0]); } }, [U.icon(t[0], 14), h('span', { text: t[1] })]));
+        var active = S.tab === t[0];
+        tabsBox.appendChild(h('button', {
+          class: 'sc-tab' + (active ? ' active' : ''),
+          style: active ? { viewTransitionName: 'sc-tab-pill' } : null,
+          onclick: function () { go(t[0]); }
+        }, [U.icon(t[0], 14), h('span', { text: t[1] })]));
       });
     }
 
     function go(tab) {
+      var switching = main.firstChild && S.tab !== tab;
       S.tab = tab;
-      renderTabs();
-      view = SC.views[tab]({ state: S, actions: A });
-      main.innerHTML = '';
-      main.appendChild(view.node);
-      var cards = main.querySelectorAll('.sc-animate-in');
-      for (var i = 0; i < cards.length; i++) cards[i].style.animationDelay = (i * 0.04) + 's';
-      view.update();
+      function swap() {
+        renderTabs();
+        view = SC.views[tab]({ state: S, actions: A });
+        main.innerHTML = '';
+        main.appendChild(view.node);
+        var cards = main.querySelectorAll('.sc-animate-in');
+        for (var i = 0; i < cards.length; i++) cards[i].style.animationDelay = (i * 0.04) + 's';
+        view.update();
+      }
+      var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (switching && document.startViewTransition && !reduce) {
+        document.startViewTransition(swap);
+      } else {
+        swap();
+      }
       if (tab === 'overview') A.refreshPing();
       if (tab === 'history') A.refreshHistory();
     }

@@ -91,6 +91,13 @@ def main():
         page.wait_for_function("() => !document.querySelector('#sc-ping-all').disabled", timeout=8000)
         check("latency probe completes", page.locator(".sc-ping-row.probing").count() == 0)
 
+        # ---- Single-site click-to-probe ----
+        page.locator(".sc-ping-row").first.click()
+        time.sleep(0.15)
+        check("single-site click probes only 1 row", page.locator(".sc-ping-row.probing").count() == 1)
+        page.wait_for_function("() => !document.querySelector('#sc-ping-all').disabled", timeout=8000)
+        check("single-site probe completes", page.locator(".sc-ping-row.probing").count() == 0)
+
         # ---- History tab ----
         page.locator(".sc-tab").nth(1).click()
         time.sleep(0.4)

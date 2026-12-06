@@ -58,15 +58,18 @@ def method_result(method, params):
         STATE.update(running=False, progress=100)
         return {"ok": True}
     if method == "ping_start":
+        host = (params or {}).get("host", "")
         PING["updated"] = int(time.time()) + 1
         PING["egress"] = {
             "cn": {"ip": "183.192.196.42", "loc": "CN · Shanghai"},
             "global": {"ip": "203.74.120.18", "loc": "HK · Hong Kong"},
         }
-        PING["cn"] = [{"name": "百度", "host": "www.baidu.com", "ip": "", "mode": "icmp",
-                       "current": 11, "loss": 0, "samples": [12, 11, 10, 11]}]
-        PING["global"] = [{"name": "Google", "host": "www.google.com", "ip": "142.250.196.68",
-                           "mode": "https", "current": 188, "loss": 2, "samples": [190, 188, 185, 188]}]
+        if not host or host == "www.baidu.com":
+            PING["cn"] = [{"name": "百度", "host": "www.baidu.com", "ip": "", "mode": "icmp",
+                           "current": 11, "loss": 0, "samples": [12, 11, 10, 11]}]
+        if not host or host == "www.google.com":
+            PING["global"] = [{"name": "Google", "host": "www.google.com", "ip": "142.250.196.68",
+                               "mode": "https", "current": 188, "loss": 2, "samples": [190, 188, 185, 188]}]
         return {"ok": True}
     if method == "save":
         for k in ("engine", "region", "server_source", "cn_server_list", "global_server_list", "theme"):

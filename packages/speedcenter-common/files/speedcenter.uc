@@ -239,7 +239,10 @@ function ping_start(args) {
 	const region = args.region ?? 'both';
 	if (index(REGIONS, region) < 0)
 		return { ok: false, error: 'invalid region' };
-	launch(`--ping --region ${region}`);
+	const host = trim(args.host ?? '');
+	if (host != '' && !match(host, /^[A-Za-z0-9._-]{1,128}$/))
+		return { ok: false, error: 'invalid host' };
+	launch(`--ping --region ${region}${host != '' ? ' --host ' + host : ''}`);
 	return { ok: true };
 }
 
@@ -338,7 +341,7 @@ const methods = {
 	result: { call: result },
 	history: { args: { from: 0, limit: 0, to: 0 }, call: history },
 	history_clear: { call: history_clear },
-	ping_start: { args: { region: '' }, call: ping_start },
+	ping_start: { args: { region: '', host: '' }, call: ping_start },
 	ping: { call: ping },
 	config: { call: config },
 	save: {

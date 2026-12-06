@@ -248,8 +248,8 @@
         tip.appendChild(U.el('div', { class: 'sc-tip-t', text: (row.time || '') + ' · ' + (row.region === 'cn' ? '国内' : '国际') + (row.server ? ' · ' + row.server : '') }));
         tip.appendChild(U.el('div', { class: 'sc-tip-v', text: '↓ ' + U.speedText(row.download, unit) + ' ' + uLbl + '   ↑ ' + U.speedText(row.upload, unit) + ' ' + uLbl + (row.ping != null ? '   ⏱ ' + U.fmt(row.ping, 0) + 'ms' : '') }));
         tip.style.display = 'block';
-        var leftPct = Math.max(12, Math.min(88, gx / W * 100));
-        tip.style.left = leftPct + '%';
+        var px = Math.max(rect.width * 0.14, Math.min(rect.width * 0.86, gx / W * rect.width));
+        tip.style.transform = 'translate3d(' + px.toFixed(1) + 'px, 0, 0) translateX(-50%)';
       };
       s.addEventListener('mousemove', move);
       s.addEventListener('touchmove', move, { passive: true });
@@ -278,6 +278,7 @@
         width: bw,
         height: bh.toFixed(1),
         rx: 1,
+        style: '--sc-bi:' + i,
         class: 'bar ' + cls
       }));
     });

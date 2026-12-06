@@ -201,11 +201,12 @@
     getHistory: function () { return Promise.resolve(JSON.parse(JSON.stringify(history))); },
     clearHistory: function () { history = []; return Promise.resolve(true); },
     getPing: function () { return Promise.resolve(JSON.parse(JSON.stringify(ping))); },
-    startPing: function (region) {
-      var keys = region === 'both' ? ['cn', 'global'] : [region];
+    startPing: function (region, host) {
+      var keys = (!region || region === 'both') ? ['cn', 'global'] : [region];
       setTimeout(function () {
         keys.forEach(function (k) {
           (ping[k] || []).forEach(function (item) {
+            if (host && item.host !== host) return;
             var baseVal = item.mode === 'https' ? (k === 'cn' ? 18 : 120) : (k === 'cn' ? 10 : 80);
             var v = Math.round(rand(baseVal * 0.6, baseVal * 1.7));
             item.current = v;
@@ -214,7 +215,7 @@
           });
         });
         ping.updated = Math.floor(Date.now() / 1000) + 1;
-      }, 750);
+      }, host ? 550 : 750);
       return Promise.resolve(true);
     }
   };

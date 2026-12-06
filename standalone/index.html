@@ -139,7 +139,7 @@
       getPing: function () { return ubus('speedcenter', 'ping'); },
       startSpeed: function (o) { return ubus('speedcenter', 'start', { engine: o.engine, region: o.region, server_source: o.serverSource || 'auto', cn_node: o.cnNode || 'auto' }); },
       stopSpeed: function () { return ubus('speedcenter', 'stop'); },
-      startPing: function (region) { return ubus('speedcenter', 'ping_start', { region: region }); }
+      startPing: function (region, host) { return ubus('speedcenter', 'ping_start', { region: region || 'both', host: host || '' }); }
     };
     window.SpeedCenterUI.createApp(document.getElementById('app'), adapter);
   }

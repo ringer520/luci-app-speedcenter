@@ -152,14 +152,23 @@
     for (var i = 0; i < SITE_ICONS.length; i++) if (SITE_ICONS[i][0].test(hay)) { hit = SITE_ICONS[i]; break; }
     var color = hit ? hit[1] : (key === 'global' ? 'var(--sc-good)' : 'var(--sc-accent)');
     var bg = hit ? hit[2] : (key === 'global' ? 'var(--sc-good-soft)' : 'var(--sc-accent-soft)');
-    var d = hit ? hit[3] : 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm0 2a7 7 0 0 1 6.7 5H5.3A7 7 0 0 1 12 5zm-6.7 7h13.4a7 7 0 0 1-13.4 0z';
     var box = el('div', { class: 'sc-avatar ' + key, style: { background: bg, color: color } });
-    var s = svg('svg', { viewBox: '0 0 24 24', width: 20, height: 20 });
-    var isStroke = /taobao|bilibili|b站|jd\.com|京东/i.test(hay);
-    s.appendChild(svg('path', isStroke
-      ? { d: d, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.9, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }
-      : { d: d, fill: 'currentColor' }));
-    box.appendChild(s);
+    if (hit) {
+      var s = svg('svg', { viewBox: '0 0 24 24', width: 20, height: 20 });
+      var isStroke = /taobao|bilibili|b站|jd\.com|京东/i.test(hay);
+      s.appendChild(svg('path', isStroke
+        ? { d: hit[3], fill: 'none', stroke: 'currentColor', 'stroke-width': 1.85, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }
+        : { d: hit[3], fill: 'currentColor' }));
+      box.appendChild(s);
+    } else {
+      var ch = (name || host || '?').replace(/^www\./i, '').trim().slice(0, 1).toUpperCase();
+      var hash = 0;
+      for (var j = 0; j < hay.length; j++) hash = (hash * 31 + hay.charCodeAt(j)) & 0x7fffffff;
+      var hue = hash % 360;
+      box.style.background = 'hsla(' + hue + ', 75%, 52%, 0.14)';
+      box.style.color = 'hsl(' + hue + ', 72%, 46%)';
+      box.appendChild(el('span', { class: 'sc-avatar-ch', text: ch || '?' }));
+    }
     return box;
   }
 
@@ -202,20 +211,26 @@
     export: 'M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2',
     trash: 'M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2m2 0v14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V6h12z',
     save: 'M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2zM17 21v-8H7v8M7 3v5h8',
-    copy: 'M9 9h11v11H9V9zm-5 5H3a2 2 0 0 1-2-2V3a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1'
+    copy: 'M9 9h11v11H9V9zm-5 5H3a2 2 0 0 1-2-2V3a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1',
+    check: 'M5 13l4 4L19 7',
+    direct: 'M5 12h14m-4-4l4 4-4 4',
+    globe: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm-9 10h18M12 2a15 15 0 0 1 0 20 15 15 0 0 1 0-20z'
   };
 
   function icon(name, size) {
     var d = UI_ICONS[name];
     if (!d) return null;
-    var s = svg('svg', { viewBox: '0 0 24 24', width: size || 14, height: size || 14, class: 'sc-ico', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
+    var s = svg('svg', { viewBox: '0 0 24 24', width: size || 14, height: size || 14, class: 'sc-ico', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.85, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
     s.appendChild(svg('path', { d: d }));
     return s;
   }
 
-  function copyText(text, label) {
+  function copyText(text, label, onSuccess) {
     if (!text) return;
-    function ok() { toast('已复制' + (label || '') + '：' + text); }
+    function ok() {
+      toast('已复制' + (label || '') + '：' + text);
+      if (typeof onSuccess === 'function') onSuccess();
+    }
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(text).then(ok, fallback);
     } else fallback();
