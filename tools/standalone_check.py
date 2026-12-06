@@ -39,17 +39,16 @@ with sync_playwright() as p:
     page.click("#sc-stop")
     time.sleep(0.3)
 
-    # latency via RPC
-    page.locator(".sc-tab").nth(1).click()
-    time.sleep(0.3)
-    page.locator(".sc-btn.primary.sm").first.click()
-    time.sleep(2.0)   # startPing polls at 1.5s / 3.5s
+    # latency on overview via RPC
+    page.locator("#sc-ping-all").click()
+    page.wait_for_function("() => !document.querySelector('#sc-ping-all').disabled", timeout=8000)
     rows = page.locator(".sc-ping-row").count()
     check("ping_start RPC + refresh populated targets", rows >= 1, f"rows={rows}")
+    check("egress IP populated on overview", "183.192.196.42" in (page.locator("#sc-ping-egress-cn").text_content() or ""))
     page.screenshot(path=os.path.join(SHOTS, "08_standalone.png"), full_page=True)
 
     # settings save via RPC with theme
-    page.locator(".sc-tab").nth(3).click()
+    page.locator(".sc-tab").nth(2).click()
     time.sleep(0.3)
     page.get_by_text("保存设置", exact=True).click()
     time.sleep(0.4)

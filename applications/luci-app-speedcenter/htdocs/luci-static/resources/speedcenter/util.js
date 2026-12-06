@@ -110,10 +110,19 @@
       box = el('div', { class: 'sc-toast' });
       document.body.appendChild(box);
     }
-    box.textContent = msg;
+    var ico = svg('svg', { viewBox: '0 0 16 16', width: 15, height: 15, class: 'sc-toast-ico' });
+    ico.appendChild(svg('path', isError
+      ? { d: 'M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zm0 3.2v4m0 2.5v.3', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8, 'stroke-linecap': 'round' }
+      : { d: 'M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zm-2.6 6.7 1.8 1.8 3.6-3.8', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));
+    box.innerHTML = '';
+    box.appendChild(ico);
+    box.appendChild(el('span', { text: msg }));
+    box.appendChild(el('i', { class: 'sc-toast-bar' }));
+    box.className = 'sc-toast' + (isError ? ' error' : '');
+    void box.offsetWidth;
     box.className = 'sc-toast show' + (isError ? ' error' : '');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () { box.className = 'sc-toast'; }, 3000);
+    toastTimer = setTimeout(function () { box.className = 'sc-toast' + (isError ? ' error' : ''); }, 3000);
   }
 
   var SITE_ICONS = [
@@ -178,9 +187,78 @@
     return s;
   }
 
+  var UI_ICONS = {
+    overview: 'M12 3a9 9 0 1 0 9 9h-2a7 7 0 1 1-7-7V3zm4.5 4.5L12 12',
+    history: 'M3 12a9 9 0 1 0 3-6.7L3 8m0-5v5h5m4-1v5l3 2',
+    settings: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm7.4-2.1a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V19a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H5a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3h.1a1.7 1.7 0 0 0 1-1.5V5a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9v.1a1.7 1.7 0 0 0 1.5 1H19a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z',
+    play: 'M6 4l14 8-14 8V4z',
+    stop: 'M6 6h12v12H6z',
+    radar: 'M12 2a10 10 0 1 0 10 10M12 6a6 6 0 1 0 6 6m-6-2a2 2 0 1 0 2 2m-2 0l5-5',
+    download: 'M12 4v12m0 0l-4-4m4 4l4-4M4 19h16',
+    upload: 'M12 16V4m0 0l-4 4m4-4l4 4M4 19h16',
+    ping: 'M12 20a8 8 0 1 0 0-16 8 8 0 0 0 0 16zm0-12v4l3 2',
+    jitter: 'M3 12h3l2-6 4 12 3-9 2 3h4',
+    loss: 'M12 9v4m0 4h.01M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z',
+    export: 'M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2',
+    trash: 'M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2m2 0v14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V6h12z',
+    save: 'M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2zM17 21v-8H7v8M7 3v5h8',
+    copy: 'M9 9h11v11H9V9zm-5 5H3a2 2 0 0 1-2-2V3a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1'
+  };
+
+  function icon(name, size) {
+    var d = UI_ICONS[name];
+    if (!d) return null;
+    var s = svg('svg', { viewBox: '0 0 24 24', width: size || 14, height: size || 14, class: 'sc-ico', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
+    s.appendChild(svg('path', { d: d }));
+    return s;
+  }
+
+  function copyText(text, label) {
+    if (!text) return;
+    function ok() { toast('已复制' + (label || '') + '：' + text); }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(ok, fallback);
+    } else fallback();
+    function fallback() {
+      var ta = el('textarea', { style: { position: 'fixed', left: '-9999px', opacity: '0' } });
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); ok(); } catch (e) {}
+      document.body.removeChild(ta);
+    }
+  }
+
+  function tweenNum(node, target, decimals) {
+    if (!node) return;
+    if (typeof target !== 'number' || !isFinite(target)) {
+      if (node._scRaf) { cancelAnimationFrame(node._scRaf); node._scRaf = 0; }
+      node._scVal = null;
+      node.textContent = '--';
+      return;
+    }
+    var from = typeof node._scVal === 'number' ? node._scVal : target;
+    node._scVal = target;
+    if (Math.abs(target - from) < 0.05 || (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) {
+      node.textContent = fmt(target, decimals);
+      return;
+    }
+    if (node._scRaf) cancelAnimationFrame(node._scRaf);
+    var t0 = performance.now(), dur = 240;
+    function step(now) {
+      var p = Math.min(1, (now - t0) / dur);
+      var ease = 1 - Math.pow(1 - p, 3);
+      node.textContent = fmt(from + (target - from) * ease, decimals);
+      if (p < 1) node._scRaf = requestAnimationFrame(step);
+      else node._scRaf = 0;
+    }
+    node._scRaf = requestAnimationFrame(step);
+  }
+
   SC.util = {
     svg: svg, el: el, fmt: fmt, speedText: speedText, unitLabel: unitLabel, scaleLabel: scaleLabel,
     pingGrade: pingGrade, dialMax: dialMax, csvCell: csvCell, relTime: relTime, rowEpoch: rowEpoch,
-    polar: polar, smoothPath: smoothPath, toast: toast, siteIcon: siteIcon, brandIcon: brandIcon
+    polar: polar, smoothPath: smoothPath, toast: toast, siteIcon: siteIcon, brandIcon: brandIcon,
+    icon: icon, copyText: copyText, tweenNum: tweenNum
   };
 })(typeof window !== 'undefined' ? window : this);

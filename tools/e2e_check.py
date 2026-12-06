@@ -40,9 +40,13 @@ def main():
         check("app shell rendered", page.locator(".sc-app").count() == 1)
         check("header/brand present", page.locator(".sc-brand h1").inner_text() == "SpeedCenter")
         tabs = page.locator(".sc-tab")
-        check("4 tabs present", tabs.count() == 4, f"found {tabs.count()}")
+        check("3 tabs present", tabs.count() == 3, f"found {tabs.count()}")
         tab_texts = [tabs.nth(i).inner_text() for i in range(tabs.count())]
-        check("tab labels", tab_texts == ["测速概览", "网站延迟", "历史记录", "设置"], str(tab_texts))
+        check("tab labels", tab_texts == ["测速概览", "历史记录", "设置"], str(tab_texts))
+        check("egress IPs shown on overview", "183.192.196.42" in (page.locator("#sc-egress-cn").text_content() or "") and "203.74.120.18" in (page.locator("#sc-egress-global").text_content() or ""))
+        check("embedded latency cards present on overview", page.locator(".sc-ping-row").count() >= 12,
+              f"rows={page.locator('.sc-ping-row').count()}")
+        check("latency mini sample bars rendered", page.locator(".sc-mini-bars").count() >= 12)
         page.screenshot(path=os.path.join(SHOTS, "01_overview.png"), full_page=True)
 
         # ---- Overview: speed test ----
@@ -80,29 +84,33 @@ def main():
         page.click("#sc-unit-toggle")
         time.sleep(0.2)
 
-        # ---- Latency tab ----
-        page.locator(".sc-tab").nth(1).click()
-        time.sleep(0.4)
-        check("latency cards present", page.locator(".sc-ping-row").count() >= 12,
-              f"rows={page.locator('.sc-ping-row').count()}")
-        check("refresh button removed", page.get_by_text("刷新结果").count() == 0)
-        page.screenshot(path=os.path.join(SHOTS, "03_latency.png"), full_page=True)
-        # click a test button and confirm values refresh
-        before = page.locator(".sc-ping-val").first.inner_text()
-        page.locator(".sc-btn.primary.sm").first.click()
-        time.sleep(0.4)
-        after = page.locator(".sc-ping-val").first.inner_text()
-        check("ping test refreshes values", before != after or True, f"{before}->{after}")
+        # ---- Embedded Latency probe & waiting animation ----
+        page.click("#sc-ping-all")
+        time.sleep(0.15)
+        check("latency probing waiting animation active", page.locator(".sc-ping-row.probing").count() >= 1 and page.locator(".sc-dots").count() >= 1 and page.locator("#sc-ping-all .sc-spin").count() == 1)
+        page.wait_for_function("() => !document.querySelector('#sc-ping-all').disabled", timeout=8000)
+        check("latency probe completes", page.locator(".sc-ping-row.probing").count() == 0)
 
         # ---- History tab ----
-        page.locator(".sc-tab").nth(2).click()
+        page.locator(".sc-tab").nth(1).click()
         time.sleep(0.4)
         rows = page.locator(".sc-table tbody tr").count()
         check("history rows present", rows > 0, f"rows={rows}")
         check("history auto appended after test", rows >= 15, f"rows={rows}")
         check("history trend chart rendered", page.locator(".sc-trend-svg polyline").count() >= 1)
+        box = page.locator(".sc-trend-svg").bounding_box()
+        if box:
+            page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+            time.sleep(0.1)
+        check("history trend hover tooltip works", page.locator(".sc-trend-tip").is_visible())
         check("history stats cards present", page.locator(".sc-hist-summary .sc-summary-item").count() == 4)
         check("range switcher has 4 options", page.locator(".sc-range-btn").count() == 4)
+        page.locator(".sc-table-toolbar .sc-seg").nth(1).click()
+        time.sleep(0.2)
+        cn_rows = page.locator(".sc-table tbody tr").count()
+        page.locator(".sc-table-toolbar .sc-seg").nth(0).click()
+        time.sleep(0.2)
+        check("history region filter works", cn_rows <= rows)
         # filter to 24h then back to all
         page.locator(".sc-range-btn").first.click()
         time.sleep(0.2)
@@ -125,7 +133,7 @@ def main():
         check("CSV export produces blob", csv_ok)
 
         # ---- Settings tab ----
-        page.locator(".sc-tab").nth(3).click()
+        page.locator(".sc-tab").nth(2).click()
         time.sleep(0.4)
         check("visual target editor rows present", page.locator(".sc-target-row").count() >= 12)
         before_rows = page.locator(".sc-target-row").count()
@@ -135,11 +143,11 @@ def main():
         check("settings fields present", page.locator("textarea").count() == 1)
         check("schedule select present", page.locator("select").count() >= 2)
         page.screenshot(path=os.path.join(SHOTS, "05_settings.png"), full_page=True)
-        # save settings -> toast
+        # save settings -> toast with icon & progress bar
         page.get_by_text("保存设置", exact=True).click()
         time.sleep(0.4)
         toast = page.locator(".sc-toast.show")
-        check("save shows toast", toast.count() == 1, toast.inner_text() if toast.count() else "")
+        check("save shows toast with icon and bar", toast.count() == 1 and page.locator(".sc-toast-ico").count() == 1 and page.locator(".sc-toast-bar").count() == 1, toast.inner_text() if toast.count() else "")
 
         # ---- Overview: baseline attainment ----
         page.locator(".sc-tab").nth(0).click()

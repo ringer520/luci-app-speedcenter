@@ -229,6 +229,32 @@
     s.appendChild(text({ x: L, y: H - 6, fill: 'var(--sc-muted)', 'font-size': 10.5 }, String(ord[0].time || '').slice(-8)));
     s.appendChild(text({ x: W - R, y: H - 6, 'text-anchor': 'end', fill: 'var(--sc-muted)', 'font-size': 10.5 }, String(ord[ord.length - 1].time || '').slice(-8)));
     wrap.appendChild(s);
+    if (ord.length > 0) {
+      var guide = svg('line', { x1: 0, y1: T, x2: 0, y2: T + ph, stroke: 'var(--sc-muted)', 'stroke-width': 1, 'stroke-dasharray': '3 3', opacity: 0 });
+      s.appendChild(guide);
+      var tip = U.el('div', { class: 'sc-trend-tip', style: { display: 'none' } });
+      wrap.appendChild(tip);
+      var move = function (ev) {
+        var rect = s.getBoundingClientRect();
+        if (!rect.width) return;
+        var cx = ((ev.touches ? ev.touches[0].clientX : ev.clientX) - rect.left) / rect.width * W;
+        var idx = ord.length === 1 ? 0 : Math.max(0, Math.min(ord.length - 1, Math.round((cx - L) / pw * (ord.length - 1))));
+        var gx = ord.length === 1 ? L + pw / 2 : L + idx / (ord.length - 1) * pw;
+        guide.setAttribute('x1', gx.toFixed(1));
+        guide.setAttribute('x2', gx.toFixed(1));
+        guide.setAttribute('opacity', '0.7');
+        var row = ord[idx], uLbl = U.unitLabel(unit);
+        tip.innerHTML = '';
+        tip.appendChild(U.el('div', { class: 'sc-tip-t', text: (row.time || '') + ' · ' + (row.region === 'cn' ? '国内' : '国际') + (row.server ? ' · ' + row.server : '') }));
+        tip.appendChild(U.el('div', { class: 'sc-tip-v', text: '↓ ' + U.speedText(row.download, unit) + ' ' + uLbl + '   ↑ ' + U.speedText(row.upload, unit) + ' ' + uLbl + (row.ping != null ? '   ⏱ ' + U.fmt(row.ping, 0) + 'ms' : '') }));
+        tip.style.display = 'block';
+        var leftPct = Math.max(12, Math.min(88, gx / W * 100));
+        tip.style.left = leftPct + '%';
+      };
+      s.addEventListener('mousemove', move);
+      s.addEventListener('touchmove', move, { passive: true });
+      s.addEventListener('mouseleave', function () { guide.setAttribute('opacity', '0'); tip.style.display = 'none'; });
+    }
     wrap.appendChild(U.el('div', { class: 'sc-trend-legend' }, [
       U.el('span', {}, [U.el('i', { class: 'dot dl' }), '↓ 下载']),
       U.el('span', {}, [U.el('i', { class: 'dot ul' }), '↑ 上传']),
@@ -237,6 +263,27 @@
     return wrap;
   }
 
+  function miniBars(samples) {
+    var arr = (samples || []).filter(function (v) { return typeof v === 'number' && v >= 0; }).slice(-8);
+    if (arr.length < 2) return null;
+    var W = 32, H = 14, max = Math.max.apply(null, arr.concat([40]));
+    var s = svg('svg', { viewBox: '0 0 ' + W + ' ' + H, width: W, height: H, class: 'sc-mini-bars' });
+    var bw = 2.6, gap = (W - arr.length * bw) / Math.max(1, arr.length - 1);
+    arr.forEach(function (v, i) {
+      var bh = v > 0 ? Math.max(2, Math.min(H, v / max * H)) : 2;
+      var cls = v <= 0 ? 'bad' : U.pingGrade(v).cls;
+      s.appendChild(svg('rect', {
+        x: (i * (bw + gap)).toFixed(1),
+        y: (H - bh).toFixed(1),
+        width: bw,
+        height: bh.toFixed(1),
+        rx: 1,
+        class: 'bar ' + cls
+      }));
+    });
+    return s;
+  }
+
   SC.Gauge = Gauge;
-  SC.charts = { spark: spark, trend: trend };
+  SC.charts = { spark: spark, trend: trend, miniBars: miniBars };
 })(typeof window !== 'undefined' ? window : this);

@@ -17,7 +17,15 @@ HISTORY = [
      "ping": 12, "jitter": 3, "loss": 0}
     for i in range(6)
 ]
-PING = {"cn": [], "global": []}
+PING = {
+    "updated": int(time.time()),
+    "egress": {
+        "cn": {"ip": "183.192.196.42", "loc": "CN · Shanghai"},
+        "global": {"ip": "203.74.120.18", "loc": "HK · Hong Kong"},
+    },
+    "cn": [],
+    "global": [],
+}
 CONFIG = {
     "engine": "ookla", "region": "cn", "cn_node": "auto", "server_source": "auto",
     "cn_server_list": "", "global_server_list": "", "retention": 30,
@@ -36,6 +44,9 @@ def method_result(method, params):
         return STATE
     if method == "history":
         return {"entries": HISTORY[-int(params.get("limit", 300)):]}
+    if method == "history_clear":
+        HISTORY.clear()
+        return {"ok": True}
     if method == "ping":
         return PING
     if method == "result":
@@ -47,6 +58,11 @@ def method_result(method, params):
         STATE.update(running=False, progress=100)
         return {"ok": True}
     if method == "ping_start":
+        PING["updated"] = int(time.time()) + 1
+        PING["egress"] = {
+            "cn": {"ip": "183.192.196.42", "loc": "CN · Shanghai"},
+            "global": {"ip": "203.74.120.18", "loc": "HK · Hong Kong"},
+        }
         PING["cn"] = [{"name": "百度", "host": "www.baidu.com", "ip": "", "mode": "icmp",
                        "current": 11, "loss": 0, "samples": [12, 11, 10, 11]}]
         PING["global"] = [{"name": "Google", "host": "www.google.com", "ip": "142.250.196.68",

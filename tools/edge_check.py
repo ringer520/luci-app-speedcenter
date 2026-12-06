@@ -30,14 +30,14 @@ with sync_playwright() as p:
 
     # 2. switch tabs mid-run (start again, jump around rapidly)
     page.click("#sc-start")
-    for i in [1, 2, 3, 0, 2, 1, 0]:
+    for i in [1, 2, 0, 2, 1, 0]:
         page.locator(".sc-tab").nth(i).click()
         time.sleep(0.1)
     check("tab switching during run survives", page.locator(".sc-app").count() == 1)
     page.wait_for_function("() => !document.querySelector('#sc-start').disabled", timeout=20000)
 
     # 3. settings with special chars in targets (open raw batch editor inside <details>)
-    page.locator(".sc-tab").nth(3).click()
+    page.locator(".sc-tab").nth(2).click()
     time.sleep(0.3)
     page.locator(".sc-adv-raw summary").click()
     ta = page.locator("textarea")
@@ -46,8 +46,8 @@ with sync_playwright() as p:
     time.sleep(0.3)
     check("settings save with special chars", "设置已保存" in (page.locator(".sc-toast").text_content() or ""))
 
-    # 4. history export does not throw with data present
-    page.locator(".sc-tab").nth(2).click()
+    # 4. history export & 2-click clear history
+    page.locator(".sc-tab").nth(1).click()
     time.sleep(0.3)
     with page.expect_download(timeout=5000) as dl_info:
         page.get_by_text("导出 CSV").click()
@@ -56,6 +56,11 @@ with sync_playwright() as p:
     with page.expect_download(timeout=5000) as dl_info2:
         page.get_by_text("导出 JSON").click()
     check("JSON export downloads file", dl_info2.value.suggested_filename.endswith(".json"))
+    page.get_by_text("清空历史").click()
+    check("clear history asks confirmation first", page.get_by_text("确认清空?").count() == 1)
+    page.get_by_text("确认清空?").click()
+    time.sleep(0.3)
+    check("clear history empties table", page.locator(".sc-table tbody td.sc-empty").count() == 1)
 
     # 5. theme toggle persists across tab switches (auto -> light -> dark)
     page.locator(".sc-icon-btn").click()

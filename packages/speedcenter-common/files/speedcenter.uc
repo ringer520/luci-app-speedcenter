@@ -265,10 +265,22 @@ function ping() {
 				push(cn, item);
 		}
 		launch('--ping --region both');
-		return { cn: cn, global: global };
+		return { updated: 0, egress: { cn: {}, global: {} }, cn: cn, global: global };
 	}
 	const normalize = (v) => type(v) == 'array' ? v : (type(v) == 'object' ? v : (decode_obj(v) ?? []));
-	return { cn: normalize(data.cn), global: normalize(data.global) };
+	return {
+		updated: int(data.updated ?? 0),
+		egress: type(data.egress) == 'object' ? data.egress : { cn: {}, global: {} },
+		cn: normalize(data.cn),
+		global: normalize(data.global)
+	};
+}
+
+function history_clear() {
+	ensure_dir();
+	writefile(HISTORY, '');
+	system(`rm -f ${LEGACY_HISTORY}`);
+	return { ok: true };
 }
 
 function config() {
@@ -325,6 +337,7 @@ const methods = {
 	status: { call: status },
 	result: { call: result },
 	history: { args: { from: 0, limit: 0, to: 0 }, call: history },
+	history_clear: { call: history_clear },
 	ping_start: { args: { region: '' }, call: ping_start },
 	ping: { call: ping },
 	config: { call: config },

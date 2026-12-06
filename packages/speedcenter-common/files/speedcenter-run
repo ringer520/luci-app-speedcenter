@@ -665,17 +665,17 @@ probe_one() {
 	local raw="" val="" loss=0
 	if [ "$mode" = https ] && command -v curl >/dev/null; then
 		local target="https://$host"
-		raw=$(curl -s -o /dev/null -w '%{http_code} %{time_appconnect} %{time_starttransfer}' --connect-timeout 3 --max-time 4 "$target" 2>/dev/null)
+		raw=$(curl -4 -s -I -A "Mozilla/5.0" -o /dev/null -w '%{http_code} %{time_appconnect} %{time_connect} %{time_starttransfer}' --connect-timeout 3 --max-time 5 "$target" 2>/dev/null)
 		local code
 		code=$(echo "$raw" | awk '{print $1}')
 		if [ -z "$code" ] || [ "$code" = "000" ]; then
 			if [ -n "$ip" ]; then
-				raw=$(curl -s -o /dev/null -w '%{http_code} %{time_appconnect} %{time_starttransfer}' --connect-timeout 3 --max-time 4 --resolve "$host:443:$ip" "$target" 2>/dev/null)
+				raw=$(curl -4 -s -I -A "Mozilla/5.0" -o /dev/null -w '%{http_code} %{time_appconnect} %{time_connect} %{time_starttransfer}' --connect-timeout 3 --max-time 5 --resolve "$host:443:$ip" "$target" 2>/dev/null)
 				code=$(echo "$raw" | awk '{print $1}')
 			fi
 		fi
 		if [ -n "$code" ] && [ "$code" != "000" ]; then
-			val=$(echo "$raw" | awk '{t=($2+0 > 0.002 ? $2+0 : $3+0); if(t>0) printf "%.0f", t*1000}')
+			val=$(echo "$raw" | awk '{t=($2+0 > 0.002 ? $2+0 : ($3+0 > 0.002 ? $3+0 : $4+0)); if(t>0) printf "%.0f", t*1000}')
 			loss=0
 		else
 			val=0
@@ -708,6 +708,47 @@ probe_one() {
 	json_dump
 }
 
+probe_egress_cn() {
+	local ip loc=""
+	ip=$(curl -4 -s --connect-timeout 2 --max-time 3 "http://ip.3322.net" 2>/dev/null | tr -d '[:space:]')
+	case "$ip" in
+		*[!0-9.]*|"" )
+			ip=$(curl -4 -s --connect-timeout 2 --max-time 3 "http://ddns.oray.com/checkip" 2>/dev/null | sed -n 's/.*Address: *\([0-9.]*\).*/\1/p' | head -n 1)
+			;;
+	esac
+	[ -n "$ip" ] && loc="国内直连"
+	json_init
+	json_add_string ip "${ip:-}"
+	json_add_string loc "${loc:-}"
+	json_dump
+}
+
+probe_egress_global() {
+	local raw ip country city org loc=""
+	raw=$(curl -4 -s -A "Mozilla/5.0" --connect-timeout 2 --max-time 3 "https://ipinfo.io/json" 2>/dev/null)
+	ip=$(jf "$raw" '@.ip')
+	if [ -n "$ip" ]; then
+		city=$(jf "$raw" '@.city')
+		country=$(jf "$raw" '@.country')
+		org=$(jf "$raw" '@.org' | sed 's/^AS[0-9]* *//' | cut -d' ' -f1-2)
+		loc="${country}${city:+ · $city}${org:+ · $org}"
+	else
+		raw=$(curl -4 -s -A "Mozilla/5.0" --connect-timeout 2 --max-time 3 "https://api.ip.sb/geoip" 2>/dev/null)
+		ip=$(jf "$raw" '@.ip')
+		country=$(jf "$raw" '@.country')
+		city=$(jf "$raw" '@.city')
+		if [ -n "$city" ] && [ -n "$country" ] && [ "$city" != "$country" ]; then
+			loc="$country · $city"
+		else
+			loc="${country:-$city}"
+		fi
+	fi
+	json_init
+	json_add_string ip "${ip:-}"
+	json_add_string loc "${loc:-}"
+	json_dump
+}
+
 do_ping() {
 	mkdir -p "$STATE_DIR"
 	local old_ping=""
@@ -715,6 +756,9 @@ do_ping() {
 	local idx=0
 	local tmp_dir="$STATE_DIR/ping_work.$$"
 	mkdir -p "$tmp_dir"
+
+	( probe_egress_cn > "$tmp_dir/egress_cn.json" ) &
+	( probe_egress_global > "$tmp_dir/egress_global.json" ) &
 
 	for section in $(uci -q show speedcenter 2>/dev/null | sed -n 's/^speedcenter\.\([^.=]*\)=target$/\1/p'); do
 		name=$(uci -q get "speedcenter.$section.name")
@@ -764,8 +808,14 @@ do_ping() {
 		done
 	fi
 
+	local e_cn e_gl
+	e_cn=$(cat "$tmp_dir/egress_cn.json" 2>/dev/null)
+	e_gl=$(cat "$tmp_dir/egress_global.json" 2>/dev/null)
+	[ -z "$e_cn" ] && e_cn='{"ip":"","loc":""}'
+	[ -z "$e_gl" ] && e_gl='{"ip":"","loc":""}'
+
 	rm -rf "$tmp_dir"
-	atomic_write "$PING" "{\"cn\":[$cn],\"global\":[$global]}"
+	atomic_write "$PING" "{\"updated\":$(now),\"egress\":{\"cn\":$e_cn,\"global\":$e_gl},\"cn\":[$cn],\"global\":[$global]}"
 }
 
 CLI_ENGINE=""

@@ -52,6 +52,11 @@
   }
 
   var ping = {
+    updated: Math.floor(Date.now() / 1000),
+    egress: {
+      cn: { ip: '183.192.196.42', loc: 'CN · Shanghai' },
+      global: { ip: '203.74.120.18', loc: 'HK · Hong Kong' }
+    },
     cn: [
       { name: '百度', host: 'www.baidu.com', ip: '', mode: 'icmp', current: 9, loss: 0, samples: [11, 10, 9, 12, 9, 8, 9] },
       { name: '腾讯 QQ', host: 'www.qq.com', ip: '', mode: 'icmp', current: 12, loss: 0, samples: [14, 13, 12, 11, 13, 12, 12] },
@@ -170,7 +175,7 @@
       if (cfg.targets != null && cfg.targets !== prevTargets) {
         var oldMap = {};
         ['cn', 'global'].forEach(function (k) { (ping[k] || []).forEach(function (x) { oldMap[x.host] = x; }); });
-        var nextPing = { cn: [], global: [] };
+        var nextPing = { updated: ping.updated, egress: ping.egress, cn: [], global: [] };
         String(cfg.targets).split('\n').forEach(function (line) {
           var p = line.trim().split(',');
           if (p.length < 3 || !p[2].trim()) return;
@@ -194,18 +199,22 @@
       return Promise.resolve(true);
     },
     getHistory: function () { return Promise.resolve(JSON.parse(JSON.stringify(history))); },
+    clearHistory: function () { history = []; return Promise.resolve(true); },
     getPing: function () { return Promise.resolve(JSON.parse(JSON.stringify(ping))); },
     startPing: function (region) {
       var keys = region === 'both' ? ['cn', 'global'] : [region];
-      keys.forEach(function (k) {
-        (ping[k] || []).forEach(function (item) {
-          var baseVal = item.mode === 'https' ? (k === 'cn' ? 18 : 120) : (k === 'cn' ? 10 : 80);
-          var v = Math.round(rand(baseVal * 0.6, baseVal * 1.7));
-          item.current = v;
-          item.samples = (item.samples || []).concat([v]).slice(-16);
-          item.loss = Math.round(rand(0, 3));
+      setTimeout(function () {
+        keys.forEach(function (k) {
+          (ping[k] || []).forEach(function (item) {
+            var baseVal = item.mode === 'https' ? (k === 'cn' ? 18 : 120) : (k === 'cn' ? 10 : 80);
+            var v = Math.round(rand(baseVal * 0.6, baseVal * 1.7));
+            item.current = v;
+            item.samples = (item.samples || []).concat([v]).slice(-16);
+            item.loss = Math.round(rand(0, 3));
+          });
         });
-      });
+        ping.updated = Math.floor(Date.now() / 1000) + 1;
+      }, 750);
       return Promise.resolve(true);
     }
   };

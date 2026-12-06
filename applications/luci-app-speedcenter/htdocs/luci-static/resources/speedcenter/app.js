@@ -4,7 +4,7 @@
   'use strict';
   var SC = root.SC, U = SC.util, h = U.el;
 
-  var TABS = [['overview', '测速概览'], ['latency', '网站延迟'], ['history', '历史记录'], ['settings', '设置']];
+  var TABS = [['overview', '测速概览'], ['history', '历史记录'], ['settings', '设置']];
 
   function createApp(host, adapter) {
     /* ---------------------------------------------------------------- state */
@@ -13,11 +13,11 @@
     var S = {
       tab: 'overview', region: 'cn', cnNode: 'auto', unit: initUnit, theme: 'auto', config: {},
       status: { running: false, progress: 0, phase: '', live: {}, lastResult: null },
-      ping: { cn: [], global: [] }, probing: false,
-      history: [], historyRange: 'all', lastHist: { cn: null, global: null }, lastEpoch: 0,
+      ping: { updated: 0, egress: { cn: {}, global: {} }, cn: [], global: [] }, probing: false,
+      history: [], historyRange: 'all', historyRegion: 'all', lastHist: { cn: null, global: null }, lastEpoch: 0,
       series: { cn: { dl: [], ul: [] }, global: { dl: [], ul: [] } }
     };
-    var view = null, wasRunning = false, pollTimer = 0;
+    var view = null, wasRunning = false, pollTimer = 0, pingPollTimer = 0;
 
     /* -------------------------------------------------------------- helpers */
     // refreshing the view also refreshes the header status pill
@@ -84,24 +84,55 @@
 
       startPing: function () {
         if (S.probing) return;
+        var prevUpdated = Number((S.ping && S.ping.updated) || 0), prevSig = JSON.stringify(S.ping);
+        var startedAt = Date.now();
         S.probing = true;
         rerenderView();
+        clearTimeout(pingPollTimer);
         adapter.startPing('both').then(function () {
-          U.toast('已开始探测全部站点');
-          [1200, 2600, 4200].forEach(function (ms) { setTimeout(A.refreshPing, ms); });
-          setTimeout(function () { S.probing = false; rerenderView(); }, 4300);
+          U.toast('正在探测站点延迟与双线出口 IP…');
+          function checkPing() {
+            adapter.getPing().then(function (d) {
+              d = d || { updated: 0, egress: { cn: {}, global: {} }, cn: [], global: [] };
+              var done = (Number(d.updated || 0) > prevUpdated) || (JSON.stringify(d) !== prevSig && Date.now() - startedAt > 1400);
+              S.ping = d;
+              if (done || Date.now() - startedAt >= 9000) {
+                S.probing = false;
+                rerenderView();
+                if (done) U.toast('延迟与出口 IP 探测完成');
+              } else {
+                rerenderView();
+                pingPollTimer = setTimeout(checkPing, 700);
+              }
+            }).catch(function () {
+              if (Date.now() - startedAt >= 9000) { S.probing = false; rerenderView(); }
+              else pingPollTimer = setTimeout(checkPing, 800);
+            });
+          }
+          pingPollTimer = setTimeout(checkPing, 900);
         }).catch(function (e) { S.probing = false; rerenderView(); U.toast('探测失败: ' + e, true); });
       },
 
       refreshPing: function () {
         adapter.getPing().then(function (d) {
-          d = d || { cn: [], global: [] };
+          d = d || { updated: 0, egress: { cn: {}, global: {} }, cn: [], global: [] };
           if (JSON.stringify(d) !== JSON.stringify(S.ping)) { S.ping = d; rerenderView(); }
         }).catch(function () {});
       },
 
       refreshHistory: function () {
         return adapter.getHistory().then(function (rows) { setHistory(rows); rerenderView(); }).catch(function () {});
+      },
+
+      clearHistory: function () {
+        var fn = adapter.clearHistory ? adapter.clearHistory() : Promise.resolve(true);
+        return fn.then(function () {
+          setHistory([]);
+          S.lastEpoch = 0;
+          S.series = { cn: { dl: [], ul: [] }, global: { dl: [], ul: [] } };
+          rerenderView();
+          U.toast('历史记录已清空');
+        }).catch(function (e) { U.toast('清空失败: ' + e, true); });
       },
 
       saveConfig: function (patch) {
@@ -127,7 +158,10 @@
       }).catch(function () {}).then(function () { schedulePoll(); });
     }
 
-    document.addEventListener('visibilitychange', function () { if (!document.hidden) poll(); else clearTimeout(pollTimer); });
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden) { poll(); if (S.tab === 'overview' && !S.status.running) A.refreshPing(); }
+      else clearTimeout(pollTimer);
+    });
 
     /* ---------------------------------------------------------------- shell */
     function themeSvg(mode) {
@@ -181,7 +215,7 @@
     function renderTabs() {
       tabsBox.innerHTML = '';
       TABS.forEach(function (t) {
-        tabsBox.appendChild(h('button', { class: 'sc-tab' + (S.tab === t[0] ? ' active' : ''), text: t[1], onclick: function () { go(t[0]); } }));
+        tabsBox.appendChild(h('button', { class: 'sc-tab' + (S.tab === t[0] ? ' active' : ''), onclick: function () { go(t[0]); } }, [U.icon(t[0], 14), h('span', { text: t[1] })]));
       });
     }
 
@@ -194,13 +228,15 @@
       var cards = main.querySelectorAll('.sc-animate-in');
       for (var i = 0; i < cards.length; i++) cards[i].style.animationDelay = (i * 0.04) + 's';
       view.update();
-      if (tab === 'latency') A.refreshPing();
+      if (tab === 'overview') A.refreshPing();
       if (tab === 'history') A.refreshHistory();
     }
 
     host.classList.add('sc-app');
     if (host.id !== 'speedcenter-app') host.classList.add('sc-app--standalone');
     if (document.head && !document.querySelector('link[data-sc-icon]')) {
+      var oldIcons = document.head.querySelectorAll('link[rel*="icon"]');
+      for (var oi = 0; oi < oldIcons.length; oi++) oldIcons[oi].parentNode.removeChild(oldIcons[oi]);
       var fav = document.createElement('link');
       fav.rel = 'icon'; fav.type = 'image/svg+xml'; fav.setAttribute('data-sc-icon', '1');
       fav.href = 'data:image/svg+xml,' + encodeURIComponent(new XMLSerializer().serializeToString(U.brandIcon(64)));
@@ -240,7 +276,7 @@
       if (any.length && any.every(function (p) { return p.current == null; })) setTimeout(A.refreshPing, 2200);
       schedulePoll(500);
     });
-    setInterval(function () { if (!document.hidden && S.tab === 'latency') A.refreshPing(); }, 6000);
+    setInterval(function () { if (!document.hidden && S.tab === 'overview' && !S.status.running) A.refreshPing(); }, 10000);
 
     return { refresh: function () { go(S.tab); } };
   }

@@ -135,6 +135,7 @@
       },
       getResult: function () { return ubus('speedcenter', 'result'); },
       getHistory: function () { return ubus('speedcenter', 'history', { limit: 300 }).then(function (r) { return r.entries || []; }); },
+      clearHistory: function () { return ubus('speedcenter', 'history_clear'); },
       getPing: function () { return ubus('speedcenter', 'ping'); },
       startSpeed: function (o) { return ubus('speedcenter', 'start', { engine: o.engine, region: o.region, server_source: o.serverSource || 'auto', cn_node: o.cnNode || 'auto' }); },
       stopSpeed: function () { return ubus('speedcenter', 'stop'); },
