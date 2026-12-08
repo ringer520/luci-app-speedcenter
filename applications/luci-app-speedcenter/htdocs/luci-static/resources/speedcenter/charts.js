@@ -109,7 +109,7 @@
     this.t = { dl: 0, ul: 0, max: 1000, focus: 'dl', running: false, hasDl: false, hasUl: false, unit: 'mbps' };
     this.v = { dl: 0, ul: 0, needle: 0, disp: 0, cometR: D.rO };
     this.onFrame = null;
-    var born = performance.now(), prevT = born, lit = -1, lastMax = 0, lastUnit = '', lastMode = '';
+    var born = performance.now(), prevT = born, lit = -1, lastMax = 0, lastUnit = '', lastMode = '', wasRunning = false;
 
     this.set = function (p) { Object.assign(self.t, p); };
     this.reset = function () { self.v.dl = 0; self.v.ul = 0; self.v.needle = 0; self.v.disp = 0; self.v.cometR = D.rO; };
@@ -118,26 +118,43 @@
       if (!node.isConnected && now - born > 1500) return;       // detached view → stop the loop
       var dt = Math.min(0.05, Math.max(0.004, (now - prevT) / 1000));
       prevT = now;
-      var alpha = 1 - Math.exp(-dt * 7.2);
-      var sweepAlpha = 1 - Math.exp(-dt * 6.0);
       var t = self.t, v = self.v;
-      v.dl += (t.dl - v.dl) * alpha;
-      v.ul += (t.ul - v.ul) * alpha;
-      if (Math.abs(t.dl - v.dl) < 0.05) v.dl = t.dl;
-      if (Math.abs(t.ul - v.ul) < 0.05) v.ul = t.ul;
-
       var max = t.max || 1000;
-      var rDl = Math.min(1, v.dl / max), rUl = Math.min(1, v.ul / max);
       var ulFocus = t.running && t.focus === 'ul';
-      var targetNeedle = ulFocus ? rUl : rDl;
-      var targetDisp = ulFocus ? v.ul : v.dl;
-      var targetR = ulFocus ? D.rI : D.rO;
+      var rDl, rUl;
 
-      v.needle += (targetNeedle - v.needle) * sweepAlpha;
-      v.disp += (targetDisp - v.disp) * sweepAlpha;
-      v.cometR += (targetR - v.cometR) * sweepAlpha;
-      if (Math.abs(targetNeedle - v.needle) < 0.001) v.needle = targetNeedle;
-      if (Math.abs(targetDisp - v.disp) < 0.05) v.disp = targetDisp;
+      if (t.running || wasRunning) {
+        if (t.running) wasRunning = true;
+        var alpha = 1 - Math.exp(-dt * 7.2);
+        var sweepAlpha = 1 - Math.exp(-dt * 6.0);
+        v.dl += (t.dl - v.dl) * alpha;
+        v.ul += (t.ul - v.ul) * alpha;
+        if (Math.abs(t.dl - v.dl) < 0.05) v.dl = t.dl;
+        if (Math.abs(t.ul - v.ul) < 0.05) v.ul = t.ul;
+
+        rDl = Math.min(1, v.dl / max);
+        rUl = Math.min(1, v.ul / max);
+        var targetNeedle = ulFocus ? rUl : rDl;
+        var targetDisp = ulFocus ? v.ul : v.dl;
+        var targetR = ulFocus ? D.rI : D.rO;
+
+        v.needle += (targetNeedle - v.needle) * sweepAlpha;
+        v.disp += (targetDisp - v.disp) * sweepAlpha;
+        v.cometR += (targetR - v.cometR) * sweepAlpha;
+        if (Math.abs(targetNeedle - v.needle) < 0.001) v.needle = targetNeedle;
+        if (Math.abs(targetDisp - v.disp) < 0.05) v.disp = targetDisp;
+        if (!t.running && v.dl === t.dl && v.ul === t.ul && v.needle === targetNeedle && v.disp === targetDisp) {
+          wasRunning = false;
+        }
+      } else {
+        v.dl = t.dl;
+        v.ul = t.ul;
+        rDl = Math.min(1, v.dl / max);
+        rUl = Math.min(1, v.ul / max);
+        v.needle = rDl;
+        v.disp = v.dl;
+        v.cometR = D.rO;
+      }
 
       fgO.setAttribute('stroke-dasharray', (D.arcO * rDl).toFixed(1) + ' ' + D.arcO.toFixed(1));
       fgI.setAttribute('stroke-dasharray', (D.arcI * rUl).toFixed(1) + ' ' + D.arcI.toFixed(1));

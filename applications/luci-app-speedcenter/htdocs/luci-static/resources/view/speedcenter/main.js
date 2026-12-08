@@ -4,7 +4,7 @@
 'require ui';
 
 const SC_BASE = 'speedcenter/';
-const SC_VER = '6.1.0';
+const SC_VER = '6.2.0';
 
 function verUrl(file) {
 	const u = L.resource(SC_BASE + file);

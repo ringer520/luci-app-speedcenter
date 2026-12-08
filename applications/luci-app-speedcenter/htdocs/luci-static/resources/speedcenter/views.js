@@ -691,13 +691,11 @@
 
     function doSave() {
       saveBtn.disabled = true;
-      quickSaveBtn.disabled = true;
       A.saveConfig({
         engine: engine.value, serverSource: source.value, cnServerList: cnList.value, globalServerList: glList.value,
         targets: targets.value, schedule: schedule.value, retention: Number(retention.value) || 30, baselineMbps: Number(baseline.value) || 0
       }).then(function () {
         saveBtn.disabled = false;
-        quickSaveBtn.disabled = false;
         U.toast('设置已保存');
         saveIcon.innerHTML = ''; saveIcon.appendChild(U.icon('check', 15));
         saveLabel.textContent = '已保存';
@@ -705,15 +703,14 @@
           saveIcon.innerHTML = ''; saveIcon.appendChild(U.icon('save', 15));
           saveLabel.textContent = '保存设置';
         }, 1200);
-      }).catch(function (e) { saveBtn.disabled = false; quickSaveBtn.disabled = false; U.toast('保存失败: ' + e, true); });
+      }).catch(function (e) { saveBtn.disabled = false; U.toast('保存失败: ' + e, true); });
     }
     var saveLabel = h('span', { text: '保存设置' });
     var saveIcon = h('span', { class: 'sc-btn-ico' }, [U.icon('save', 15)]);
     var saveBtn = h('button', { class: 'sc-btn primary', onclick: doSave }, [saveIcon, saveLabel]);
-    var quickSaveBtn = h('button', { class: 'sc-btn primary sm', onclick: doSave }, [U.icon('save', 13), h('span', { text: '立即保存' })]);
 
     // Version & One-click Update card
-    var updCur = h('strong', { class: 'sc-mono', text: S.update.current || '0.6.0-r1' });
+    var updCur = h('strong', { class: 'sc-mono', text: S.update.current || '0.6.1-r1' });
     var updLat = h('strong', { class: 'sc-mono', text: S.update.latest || '--' });
     var updMsg = h('span', { class: 'sc-upd-msg', text: S.update.message || '点击检查 GitHub 最新版本' });
     var chkUpdBtn = h('button', { class: 'sc-btn sm', id: 'sc-check-update', onclick: function () { A.checkUpdate(false); } }, [U.icon('update', 13), h('span', { text: '检查更新' })]);
@@ -721,7 +718,7 @@
 
     function updateSettingsCard() {
       var u = S.update || {};
-      updCur.textContent = u.current || '0.6.0-r1';
+      updCur.textContent = u.current || '0.6.1-r1';
       updLat.textContent = u.latest || '--';
       updMsg.textContent = u.checking ? '正在检查 GitHub 最新版本…' : (u.message || '点击检查 GitHub 最新版本');
       updMsg.className = 'sc-upd-msg' + (u.has_update ? ' has-new' : '');
@@ -749,7 +746,7 @@
           updMsg
         ]),
         h('div', { class: 'sc-row' }, [chkUpdBtn, runUpdBtn])
-      ]), quickSaveBtn),
+      ])),
       sec('server', '测速引擎', '一般无需修改', h('div', {}, [
         h('div', { class: 'sc-controls' }, [field('测速引擎', engine), field('节点来源', source)]),
         h('div', { class: 'sc-controls' }, [field('国内节点 JSON', cnList), field('海外节点 JSON', glList)]),

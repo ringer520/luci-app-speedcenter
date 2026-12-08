@@ -290,10 +290,20 @@ function history_clear() {
 }
 
 function installed_version() {
-	const out = readfile('/tmp/speedcenter/.ver_tmp');
 	system(`(apk info -v 2>/dev/null | sed -n 's/^speedcenter-common-//p' || opkg list-installed speedcenter-common 2>/dev/null | awk '{print $3}') | head -n 1 > /tmp/speedcenter/.ver_tmp`);
 	const v = trim(readfile('/tmp/speedcenter/.ver_tmp') ?? '');
-	return v != '' ? v : '0.6.0-r1';
+	return v != '' ? v : '0.6.1-r1';
+}
+
+function semver_gt(a, b) {
+	const pa = split(a, '.'), pb = split(b, '.');
+	const n = length(pa) > length(pb) ? length(pa) : length(pb);
+	for (let i = 0; i < n; i++) {
+		const na = int(pa[i] ?? 0), nb = int(pb[i] ?? 0);
+		if (na > nb) return true;
+		if (na < nb) return false;
+	}
+	return false;
 }
 
 function check_update() {
@@ -306,7 +316,7 @@ function check_update() {
 		return { ok: false, current: current, latest: '', has_update: false, error: '无法连接 GitHub 获取最新版本' };
 	const latest = trim(rel.tag_name);
 	const latNorm = replace(latest, /^v/, '');
-	const hasUpdate = latNorm != '' && latNorm != curNorm;
+	const hasUpdate = latNorm != '' && semver_gt(latNorm, curNorm);
 	return {
 		ok: true,
 		current: current,
