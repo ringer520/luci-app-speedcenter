@@ -11,7 +11,7 @@
     var initUnit = 'mbps';
     try { if (root.localStorage && root.localStorage.getItem('sc-unit') === 'mbs') initUnit = 'mbs'; } catch (e) {}
     var S = {
-      tab: 'overview', region: 'cn', cnNode: 'auto', unit: initUnit, theme: 'auto', config: {},
+      tab: 'overview', region: 'cn', cnNode: 'auto', globalNode: 'auto', unit: initUnit, theme: 'auto', config: {},
       status: { running: false, progress: 0, phase: '', live: {}, lastResult: null },
       ping: { updated: 0, egress: { cn: {}, global: {} }, cn: [], global: [] }, probing: false, probingHost: '',
       history: [], historyRange: 'all', historyRegion: 'all', lastHist: { cn: null, global: null }, lastEpoch: 0,
@@ -43,7 +43,7 @@
         if (S.status.running) return;
         S.region = r === 'global' ? 'global' : 'cn';
         S.config.region = S.region;
-        adapter.saveConfig(Object.assign({}, S.config, { theme: S.theme, cnNode: S.cnNode })).catch(function () {});
+        adapter.saveConfig(Object.assign({}, S.config, { theme: S.theme, cnNode: S.cnNode, globalNode: S.globalNode })).catch(function () {});
         rerenderView();
       },
 
@@ -51,7 +51,15 @@
         if (S.status.running) return;
         S.cnNode = n || 'auto';
         S.config.cnNode = S.cnNode;
-        adapter.saveConfig(Object.assign({}, S.config, { theme: S.theme, region: S.region, cnNode: S.cnNode })).catch(function () {});
+        adapter.saveConfig(Object.assign({}, S.config, { theme: S.theme, region: S.region, cnNode: S.cnNode, globalNode: S.globalNode })).catch(function () {});
+        rerenderView();
+      },
+
+      setGlobalNode: function (n) {
+        if (S.status.running) return;
+        S.globalNode = n || 'auto';
+        S.config.globalNode = S.globalNode;
+        adapter.saveConfig(Object.assign({}, S.config, { theme: S.theme, region: S.region, cnNode: S.cnNode, globalNode: S.globalNode })).catch(function () {});
         rerenderView();
       },
 
@@ -69,7 +77,7 @@
         var prev = S.status.lastResult;
         S.status = { running: true, progress: 4, phase: (region === 'global' ? '国际节点' : '国内节点') + ' · 延迟探测', live: {}, lastResult: prev };
         rerenderView();
-        adapter.startSpeed({ region: region, engine: S.config.engine || 'ookla', serverSource: S.config.serverSource || 'auto', cnNode: S.cnNode || 'auto' })
+        adapter.startSpeed({ region: region, engine: S.config.engine || 'ookla', serverSource: S.config.serverSource || 'auto', cnNode: S.cnNode || 'auto', globalNode: S.globalNode || 'auto' })
           .then(function () { schedulePoll(300); })
           .catch(function (e) {
             S.status.running = false;
@@ -140,7 +148,7 @@
       },
 
       saveConfig: function (patch) {
-        S.config = Object.assign({}, S.config, patch, { region: S.region, cnNode: S.cnNode, theme: S.theme });
+        S.config = Object.assign({}, S.config, patch, { region: S.region, cnNode: S.cnNode, globalNode: S.globalNode, theme: S.theme });
         return adapter.saveConfig(S.config);
       }
     };
@@ -260,6 +268,15 @@
       fav.href = 'data:image/svg+xml,' + encodeURIComponent(new XMLSerializer().serializeToString(U.brandIcon(64)));
       document.head.appendChild(fav);
     }
+    var ghLink = h('a', {
+      class: 'sc-icon-btn sc-gh-btn',
+      id: 'sc-github-link',
+      href: 'https://github.com/ringer520/luci-app-speedcenter',
+      target: '_blank',
+      rel: 'noopener noreferrer',
+      title: 'GitHub 仓库'
+    }, [U.icon('github', 16)]);
+
     host.innerHTML = '';
     host.appendChild(h('div', { class: 'sc-header' }, [h('div', { class: 'sc-header-inner' }, [
       h('div', { class: 'sc-brand-group' }, [
@@ -267,7 +284,7 @@
         h('div', { class: 'sc-brand' }, [h('h1', { text: 'SpeedCenter' }), h('p', { text: '分线带宽测速 · 全球延迟观测' })])
       ]),
       tabsBox,
-      h('div', { class: 'sc-header-right' }, [pill, unitBtn, themeBtn])
+      h('div', { class: 'sc-header-right' }, [pill, unitBtn, ghLink, themeBtn])
     ])]));
     host.appendChild(h('div', { class: 'sc-wrap' }, [main]));
 
@@ -282,6 +299,7 @@
       S.theme = S.config.theme || 'auto';
       S.region = S.config.region === 'global' ? 'global' : 'cn';
       S.cnNode = S.config.cnNode || 'auto';
+      S.globalNode = S.config.globalNode || 'auto';
       setHistory(d[1]);
       S.ping = d[2] || S.ping;
       S.status = d[3] || S.status;

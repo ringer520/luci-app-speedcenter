@@ -36,9 +36,16 @@
       ['tsinghua', '清华大学 · TUNA 节点'],
       ['aliyun', '阿里云 · 多线节点']
     ].map(function (o) { return h('option', { value: o[0], text: o[1] }); }));
+    var globalNodeSel = h('select', { class: 'sc-node-select', id: 'sc-global-node', title: '国际测速节点', onchange: function () { A.setGlobalNode(globalNodeSel.value); } }, [
+      ['auto', '节点：自动最优 (Speedtest)'],
+      ['hk', '香港 · Speedtest'],
+      ['sg', '新加坡 · Speedtest'],
+      ['jp', '日本东京 · Speedtest'],
+      ['us', '美国洛杉矶 · Speedtest'],
+      ['cloudflare', 'Cloudflare · 全球 Anycast']
+    ].map(function (o) { return h('option', { value: o[0], text: o[1] }); }));
 
     var phaseChip = h('span', { class: 'sc-chip', id: 'sc-phase-chip', text: '' });
-    var serverChip = h('span', { class: 'sc-chip', text: '节点：自动选择' });
     var ipChip = h('span', { class: 'sc-chip sc-chip-ip', id: 'sc-ip-chip', text: '' });
     var gaugeBox = h('div', { class: 'sc-gauge', id: 'sc-gauge', 'data-gauge': 'main' }, [gauge.svg]);
 
@@ -65,26 +72,39 @@
       ]);
     }
 
+    function tItem(iconName, label, num, unit) {
+      return h('div', { class: 'sc-t-item' }, [
+        h('span', { class: 'sc-t-lbl' }, [U.icon(iconName, 13), h('span', { text: label })]),
+        h('span', { class: 'sc-t-val' }, [num, h('small', { text: unit })])
+      ]);
+    }
+
     var progressBar = h('div', { class: 'sc-progress' }, [progress]);
     var stage = h('div', { class: 'sc-card sc-stage sc-animate-in' }, [
       h('div', { class: 'sc-stage-top' }, [
-        h('div', { class: 'sc-stage-controls' }, [seg, cnNodeSel]),
-        h('div', { class: 'sc-chips' }, [phaseChip, serverChip, ipChip])
+        h('div', { class: 'sc-stage-controls' }, [seg, cnNodeSel, globalNodeSel]),
+        h('div', { class: 'sc-chips' }, [phaseChip, ipChip])
       ]),
       h('div', { class: 'sc-stage-main' }, [
         gaugeBox,
-        h('div', { class: 'sc-stage-side' }, [
-          progressBar,
-          h('div', { class: 'sc-cta' }, [startBtn, stopBtn]),
-          h('div', { class: 'sc-last', id: 'sc-last-tested', text: '尚未测速' })
+        h('div', { class: 'sc-stage-panel' }, [
+          h('div', { class: 'sc-stage-actions' }, [
+            h('div', { class: 'sc-cta' }, [startBtn, stopBtn]),
+            h('div', { class: 'sc-prog-col' }, [
+              progressBar,
+              h('div', { class: 'sc-last', id: 'sc-last-tested', text: '尚未测速' })
+            ])
+          ]),
+          h('div', { class: 'sc-quad' }, [
+            cell('dl', 'download', '下载', dlNum, dlUnit, dlDelta, dlSpark),
+            cell('ul', 'upload', '上传', ulNum, ulUnit, ulDelta, ulSpark)
+          ]),
+          h('div', { class: 'sc-telemetry-bar' }, [
+            tItem('ping', '延迟', pingNum, 'ms'),
+            tItem('jitter', '抖动', jitNum, 'ms'),
+            tItem('loss', '丢包', lossNum, '%')
+          ])
         ])
-      ]),
-      h('div', { class: 'sc-quad' }, [
-        cell('dl', 'download', '下载', dlNum, dlUnit, dlDelta, dlSpark),
-        cell('ul', 'upload', '上传', ulNum, ulUnit, ulDelta, ulSpark),
-        cell('', 'ping', '延迟', pingNum, 'ms'),
-        cell('', 'jitter', '抖动', jitNum, 'ms'),
-        cell('', 'loss', '丢包', lossNum, '%')
       ])
     ]);
 
@@ -265,6 +285,9 @@
       cnNodeSel.style.display = key === 'cn' ? '' : 'none';
       cnNodeSel.value = S.cnNode || 'auto';
       cnNodeSel.disabled = running;
+      globalNodeSel.style.display = key === 'global' ? '' : 'none';
+      globalNodeSel.value = S.globalNode || 'auto';
+      globalNodeSel.disabled = running;
       startBtn.disabled = running;
       stopBtn.disabled = !running;
       progressBar.classList.toggle('running', running);
@@ -282,10 +305,8 @@
 
       var showPhase = running || (hasDl && d.download > 0);
       phaseChip.style.display = showPhase ? '' : 'none';
-      phaseChip.textContent = running ? (ph || '正在测速…') : '✓ ' + REGION_LABEL[key] + '测速完成';
+      phaseChip.textContent = running ? (ph || '正在测速…') : '✓ ' + REGION_LABEL[key] + '测速完成' + (d.server ? ' · ' + d.server : '');
       phaseChip.classList.toggle('running', running);
-      var cnLabelMap = { auto: '自动选择', tencent: '腾讯云节点', tsinghua: '清华大学节点', aliyun: '阿里云节点' };
-      serverChip.textContent = '节点：' + (d.server || (key === 'cn' ? (cnLabelMap[S.cnNode] || '自动选择') : '自动选择'));
       var ipTxt = d.ip || '';
       if (d.exit_ip && d.exit_ip !== ipTxt) ipTxt = ipTxt ? ipTxt + ' · 出口 ' + d.exit_ip : d.exit_ip;
       ipChip.style.display = ipTxt ? '' : 'none';
@@ -466,7 +487,14 @@
             return;
           }
           clearTimeout(clearResetTimer);
-          A.clearHistory();
+          confirmClear = false;
+          clearBtn.disabled = true;
+          clearLabel.textContent = '清空中…';
+          A.clearHistory().then(function () {
+            clearBtn.disabled = false;
+            clearLabel.textContent = '清空历史';
+            clearBtn.classList.remove('danger');
+          });
         }
       }, [U.icon('trash', 13), clearLabel]);
 

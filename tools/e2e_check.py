@@ -56,13 +56,15 @@ def main():
         check("overview trend card removed", page.locator(".sc-trendcard").count() == 0)
         check("idle pill hidden when idle", not page.locator(".sc-pill").is_visible())
         check("custom plugin SVG logo rendered", page.locator(".sc-logo svg").count() == 1)
+        check("github link present in header", "ringer520/luci-app-speedcenter" in (page.locator("#sc-github-link").get_attribute("href") or ""))
+        check("telemetry bar has 3 compact items", page.locator(".sc-telemetry-bar .sc-t-item").count() == 3)
         check("cn node selector has auto + 3 nodes", page.locator("#sc-cn-node option").count() == 4)
         page.select_option("#sc-cn-node", "tencent")
         check("cn node selectable", page.input_value("#sc-cn-node") == "tencent")
         check("shared grand gauge rendered", page.locator(".sc-gauge svg").count() == 1)
         page.click('.sc-seg-btn[data-region="global"]')
         check("region selectable", page.locator('.sc-seg-btn[data-region="global"].active').count() == 1)
-        check("cn node hidden when global selected", not page.locator("#sc-cn-node").is_visible())
+        check("cn node hidden & global node shown when global selected", not page.locator("#sc-cn-node").is_visible() and page.locator("#sc-global-node").is_visible())
         page.click('.sc-seg-btn[data-region="cn"]')
         page.click("#sc-start")
         check("start button disabled while running", page.locator("#sc-start").is_disabled())
@@ -165,8 +167,8 @@ def main():
         # ---- Theme toggle (auto -> light -> dark) ----
         start_theme = page.locator(".sc-app").get_attribute("data-theme")
         check("default theme is auto (no forced attr)", start_theme is None, str(start_theme))
-        page.locator(".sc-icon-btn").click()  # auto -> light
-        page.locator(".sc-icon-btn").click()  # light -> dark
+        page.locator("button.sc-icon-btn").click()  # auto -> light
+        page.locator("button.sc-icon-btn").click()  # light -> dark
         time.sleep(0.3)
         theme = page.locator(".sc-app").get_attribute("data-theme")
         check("theme toggles to dark", theme == "dark", str(theme))

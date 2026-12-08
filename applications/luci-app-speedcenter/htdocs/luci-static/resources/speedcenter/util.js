@@ -177,50 +177,49 @@
     var s = svg('svg', { viewBox: '0 0 40 40', width: sz, height: sz, class: 'sc-brand-svg' });
     var defs = svg('defs', {});
     var g = svg('linearGradient', { id: 'sc-brand-grad', x1: '0%', y1: '0%', x2: '100%', y2: '100%' });
-    var s1 = svg('stop', { offset: '0%', 'stop-color': '#18181b' });
-    var s2 = svg('stop', { offset: '100%', 'stop-color': '#27272a' });
-    g.appendChild(s1); g.appendChild(s2);
-    defs.appendChild(g);
+    g.appendChild(svg('stop', { offset: '0%', 'stop-color': '#0f172a' }));
+    g.appendChild(svg('stop', { offset: '100%', 'stop-color': '#1e293b' }));
+    var arc = svg('linearGradient', { id: 'sc-brand-arc', x1: '0%', y1: '100%', x2: '100%', y2: '0%' });
+    arc.appendChild(svg('stop', { offset: '0%', 'stop-color': '#3b82f6' }));
+    arc.appendChild(svg('stop', { offset: '100%', 'stop-color': '#38bdf8' }));
+    defs.appendChild(g); defs.appendChild(arc);
     s.appendChild(defs);
-    s.appendChild(svg('rect', { x: 1, y: 1, width: 38, height: 38, rx: 10, fill: 'url(#sc-brand-grad)' }));
-    s.appendChild(svg('rect', { x: 1.5, y: 1.5, width: 37, height: 37, rx: 9.5, fill: 'none', stroke: 'rgba(255,255,255,0.14)', 'stroke-width': 1 }));
-    // subtle gauge track arc
-    s.appendChild(svg('path', { d: 'M10.5 26.5 A12 12 0 1 1 29.5 26.5', fill: 'none', stroke: 'rgba(255,255,255,0.18)', 'stroke-width': 2.8, 'stroke-linecap': 'round' }));
-    // active precision cobalt arc
-    s.appendChild(svg('path', { d: 'M10.5 26.5 A12 12 0 0 1 28.8 14.5', fill: 'none', stroke: '#3b82f6', 'stroke-width': 2.8, 'stroke-linecap': 'round' }));
-    // crisp silver needle pointing toward peak
-    s.appendChild(svg('path', { d: 'M20 22 L27.5 14.2', stroke: '#f8fafc', 'stroke-width': 2.2, 'stroke-linecap': 'round' }));
-    s.appendChild(svg('circle', { cx: 20, cy: 22, r: 2.4, fill: '#3b82f6' }));
-    // subtle slate chevron at bottom
-    s.appendChild(svg('path', { d: 'M15 30.5 L20 27.4 L25 30.5', fill: 'none', stroke: 'rgba(255,255,255,0.65)', 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));
+    s.appendChild(svg('rect', { x: 1, y: 1, width: 38, height: 38, rx: 11, fill: 'url(#sc-brand-grad)' }));
+    s.appendChild(svg('rect', { x: 1.5, y: 1.5, width: 37, height: 37, rx: 10.5, fill: 'none', stroke: 'rgba(255,255,255,0.12)', 'stroke-width': 1 }));
+    s.appendChild(svg('path', { d: 'M10 26.5 A12 12 0 1 1 30 26.5', fill: 'none', stroke: 'rgba(255,255,255,0.14)', 'stroke-width': 2.6, 'stroke-linecap': 'round' }));
+    s.appendChild(svg('path', { d: 'M10 26.5 A12 12 0 0 1 29.6 15.2', fill: 'none', stroke: 'url(#sc-brand-arc)', 'stroke-width': 2.8, 'stroke-linecap': 'round' }));
+    s.appendChild(svg('path', { d: 'M20 22.5 L27.2 14.8', stroke: '#f8fafc', 'stroke-width': 2.1, 'stroke-linecap': 'round' }));
+    s.appendChild(svg('circle', { cx: 20, cy: 22.5, r: 2.6, fill: '#38bdf8' }));
+    s.appendChild(svg('circle', { cx: 20, cy: 22.5, r: 1.1, fill: '#0f172a' }));
     return s;
   }
 
   var UI_ICONS = {
-    overview: 'M12 3a9 9 0 1 0 9 9h-2a7 7 0 1 1-7-7V3zm4.5 4.5L12 12',
-    history: 'M3 12a9 9 0 1 0 3-6.7L3 8m0-5v5h5m4-1v5l3 2',
-    settings: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm7.4-2.1a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V19a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H5a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3h.1a1.7 1.7 0 0 0 1-1.5V5a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9v.1a1.7 1.7 0 0 0 1.5 1H19a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z',
-    play: 'M6 4l14 8-14 8V4z',
-    stop: 'M6 6h12v12H6z',
-    radar: 'M12 2a10 10 0 1 0 10 10M12 6a6 6 0 1 0 6 6m-6-2a2 2 0 1 0 2 2m-2 0l5-5',
-    download: 'M12 4v12m0 0l-4-4m4 4l4-4M4 19h16',
-    upload: 'M12 16V4m0 0l-4 4m4-4l4 4M4 19h16',
-    ping: 'M12 20a8 8 0 1 0 0-16 8 8 0 0 0 0 16zm0-12v4l3 2',
-    jitter: 'M3 12h3l2-6 4 12 3-9 2 3h4',
-    loss: 'M12 9v4m0 4h.01M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z',
-    export: 'M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2',
-    trash: 'M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2m2 0v14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V6h12z',
+    overview: 'M12 20a8 8 0 1 0 0-16 8 8 0 0 0 0 16zm0-8l3.5-3.5',
+    history: 'M3 12a9 9 0 1 0 3-6.7L3 8m0-5v5h5m4 0v4l2.5 1.5',
+    settings: 'M4 7h10m4 0h2M14 5v4M4 12h4m4 0h8M8 10v4M4 17h12m4 0h0M16 15v4',
+    play: 'M7 5.5l12 6.5-12 6.5V5.5z',
+    stop: 'M7 7h10v10H7z',
+    radar: 'M12 3a9 9 0 1 0 9 9M12 7a5 5 0 1 0 5 5m-5-1.5v.01M12 12l5.5-5.5',
+    download: 'M12 4v11m0 0l-4-4m4 4l4-4M5 19h14',
+    upload: 'M12 15V4m0 0l-4 4m4-4l4 4M5 19h14',
+    ping: 'M12 20a8 8 0 1 0 0-16 8 8 0 0 0 0 16zm0-12v4l2.8 1.8',
+    jitter: 'M3 12h3.5l2.5-6 4 12 2.8-8.5 2.2 2.5H21',
+    loss: 'M12 9v4m0 3.5h.01M10.3 4.2L2.2 18a1.9 1.9 0 0 0 1.6 2.9h16.4a1.9 1.9 0 0 0 1.6-2.9L13.7 4.2a1.9 1.9 0 0 0-3.4 0z',
+    export: 'M12 3v11m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2',
+    trash: 'M4 6h16M9 6V4.5A1.5 1.5 0 0 1 10.5 3h3A1.5 1.5 0 0 1 15 4.5V6m2 0v13a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V6h10z',
     save: 'M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2zM17 21v-8H7v8M7 3v5h8',
-    copy: 'M9 9h11v11H9V9zm-5 5H3a2 2 0 0 1-2-2V3a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1',
-    check: 'M5 13l4 4L19 7',
-    direct: 'M5 12h14m-4-4l4 4-4 4',
-    globe: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm-9 10h18M12 2a15 15 0 0 1 0 20 15 15 0 0 1 0-20z'
+    copy: 'M9 9h10v10H9V9zm-4 5H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v1',
+    check: 'M5 12.5l4.2 4.2L19 7',
+    direct: 'M4 12h16m-4-4l4 4-4 4',
+    globe: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm-9 10h18M12 2a14.5 14.5 0 0 1 0 20 14.5 14.5 0 0 1 0-20z',
+    github: 'M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4M9 18c-4.51 2-5-2-7-2'
   };
 
   function icon(name, size) {
     var d = UI_ICONS[name];
     if (!d) return null;
-    var s = svg('svg', { viewBox: '0 0 24 24', width: size || 14, height: size || 14, class: 'sc-ico', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.85, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
+    var s = svg('svg', { viewBox: '0 0 24 24', width: size || 14, height: size || 14, class: 'sc-ico', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.75, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
     s.appendChild(svg('path', { d: d }));
     return s;
   }

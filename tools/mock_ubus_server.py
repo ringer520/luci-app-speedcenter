@@ -27,7 +27,7 @@ PING = {
     "global": [],
 }
 CONFIG = {
-    "engine": "ookla", "region": "cn", "cn_node": "auto", "server_source": "auto",
+    "engine": "ookla", "region": "cn", "cn_node": "auto", "global_node": "auto", "server_source": "auto",
     "cn_server_list": "", "global_server_list": "", "retention": 30,
     "schedule": "off", "theme": "auto", "baseline_mbps": 500,
     "targets": [

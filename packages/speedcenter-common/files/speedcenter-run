@@ -305,6 +305,172 @@ run_cn_direct_backbone() {
 	return 0
 }
 
+# Global Cloudflare Anycast speedtest (uses router's global/proxy exit IP with real-time progress).
+run_global_cf() {
+	local cn_prev="$1" global_prev="$2"
+	local wan_if trace srv_ip="" colo="" srv_name="Cloudflare Anycast"
+	wan_if=$(get_wan_if)
+	local dl_url="https://speed.cloudflare.com/__down?bytes=50000000"
+	local ul_url="https://speed.cloudflare.com/__up"
+
+	write_state 1 58 "国际节点 · 延迟探测" "" "$cn_prev" "$global_prev"
+	trace=$(curl -4 -s --connect-timeout 3 --max-time 4 "https://speed.cloudflare.com/cdn-cgi/trace" 2>/dev/null)
+	local exit_ip
+	exit_ip=$(echo "$trace" | sed -n 's/^ip=\(.*\)/\1/p' | head -n 1)
+	colo=$(echo "$trace" | sed -n 's/^colo=\(.*\)/\1/p' | head -n 1)
+	srv_ip=$(curl -4 -s -o /dev/null -w "%{remote_ip}" --connect-timeout 3 --max-time 4 "https://speed.cloudflare.com/__down?bytes=0" 2>/dev/null)
+	[ -n "$colo" ] && srv_name="Cloudflare · $colo"
+
+	# 4-sample HTTPS connect latency
+	local p_sum=0 p_cnt=0 p_min=9999 p_max=0 pi=0 ms
+	while [ "$pi" -lt 4 ]; do
+		ms=$(curl -4 -s -o /dev/null -w "%{time_appconnect}" --connect-timeout 3 --max-time 4 "https://speed.cloudflare.com/__down?bytes=0" 2>/dev/null | awk '{printf "%.1f", $1*1000}')
+		if awk "BEGIN{exit !(($ms+0) > 0)}"; then
+			p_sum=$(awk "BEGIN{printf \"%.1f\", $p_sum + $ms}")
+			p_cnt=$((p_cnt + 1))
+			p_min=$(awk "BEGIN{printf \"%.1f\", ($ms < $p_min ? $ms : $p_min)}")
+			p_max=$(awk "BEGIN{printf \"%.1f\", ($ms > $p_max ? $ms : $p_max)}")
+		fi
+		pi=$((pi + 1))
+	done
+	[ "$p_cnt" -eq 0 ] && return 1
+	local ping_avg jitter_val loss_val
+	ping_avg=$(awk "BEGIN{printf \"%.1f\", $p_sum / $p_cnt}")
+	jitter_val=$(awk "BEGIN{j=($p_max - $p_min)/2; if(j<0.5) j=0.8; printf \"%.1f\", j}")
+	loss_val=$(( (4 - p_cnt) * 25 ))
+
+	stop_requested && return 130
+
+	# Multi-stream download (4 concurrent streams, 8s)
+	local dl_dir="$STATE_DIR/gl_dl.$$"
+	mkdir -p "$dl_dir"
+	local dl_end=$(( $(now) + 8 ))
+	local rx0=0 rx1=0 ema_dl=0 max_dl=0 tick=0 steady_rx0=0 steady_t0=0
+	[ -n "$wan_if" ] && [ -f "/sys/class/net/$wan_if/statistics/rx_bytes" ] && rx0=$(cat "/sys/class/net/$wan_if/statistics/rx_bytes" 2>/dev/null || echo 0)
+
+	gl_dl_worker() {
+		local url="$1" out="$2" end_ts="$3" total=0 spd rem
+		while ! stop_requested; do
+			rem=$((end_ts - $(now)))
+			[ "$rem" -le 0 ] && break
+			spd=$(curl -4 -s -o /dev/null -w "%{size_download}\n" --connect-timeout 3 --max-time "$rem" "$url" 2>/dev/null)
+			total=$((total + ${spd%.*}))
+		done
+		printf '%s\n' "$total" > "$out"
+	}
+
+	gl_dl_worker "$dl_url" "$dl_dir/1" "$dl_end" & local p1=$!
+	gl_dl_worker "$dl_url" "$dl_dir/2" "$dl_end" & local p2=$!
+	gl_dl_worker "$dl_url" "$dl_dir/3" "$dl_end" & local p3=$!
+	gl_dl_worker "$dl_url" "$dl_dir/4" "$dl_end" & local p4=$!
+
+	while kill -0 "$p1" 2>/dev/null || kill -0 "$p2" 2>/dev/null || kill -0 "$p3" 2>/dev/null || kill -0 "$p4" 2>/dev/null; do
+		if stop_requested; then
+			kill -TERM "$p1" "$p2" "$p3" "$p4" 2>/dev/null
+			rm -rf "$dl_dir"
+			return 130
+		fi
+		sleep 1
+		tick=$((tick + 1))
+		local dl_now=0
+		if [ -n "$wan_if" ] && [ -f "/sys/class/net/$wan_if/statistics/rx_bytes" ]; then
+			rx1=$(cat "/sys/class/net/$wan_if/statistics/rx_bytes" 2>/dev/null || echo 0)
+			[ "$tick" -eq 1 ] && { steady_rx0=$rx1; steady_t0=$(now); }
+			dl_now=$(awk "BEGIN{d=($rx1-$rx0)*8/1000000; printf \"%.1f\", (d>0?d:0)}")
+			rx0=$rx1
+			ema_dl=$(awk "BEGIN{e=($ema_dl<=0)?$dl_now:($ema_dl*0.45+$dl_now*0.55); printf \"%.1f\", e}")
+			max_dl=$(awk "BEGIN{printf \"%.1f\", ($ema_dl>$max_dl?$ema_dl:$max_dl)}")
+		fi
+		local prog=$((58 + tick * 3))
+		[ "$prog" -gt 78 ] && prog=78
+		write_state 1 "$prog" "国际节点 · 下载测速" "" "$cn_prev" "{\"download\":${ema_dl:-0},\"upload\":0,\"ping\":$ping_avg,\"jitter\":$jitter_val,\"loss\":$loss_val,\"server\":\"$srv_name\",\"ip\":\"$srv_ip\",\"exit_ip\":\"$exit_ip\"}"
+		[ "$(now)" -ge "$dl_end" ] && [ "$tick" -ge 8 ] && break
+	done
+	kill -TERM "$p1" "$p2" "$p3" "$p4" 2>/dev/null
+	wait "$p1" "$p2" "$p3" "$p4" 2>/dev/null
+
+	local steady_dl=0 curl_dl=0
+	if [ -n "$wan_if" ] && [ "$steady_rx0" -gt 0 ] && [ -f "/sys/class/net/$wan_if/statistics/rx_bytes" ]; then
+		local rx_end=$(cat "/sys/class/net/$wan_if/statistics/rx_bytes" 2>/dev/null || echo 0)
+		local dt=$(( $(now) - steady_t0 ))
+		[ "$dt" -ge 2 ] && steady_dl=$(awk "BEGIN{printf \"%.1f\", ($rx_end-$steady_rx0)*8/($dt*1000000)}")
+	fi
+	curl_dl=$(cat "$dl_dir"/* 2>/dev/null | awk '{s+=$1} END{printf "%.1f", (s*8)/(8*1000000)}')
+	rm -rf "$dl_dir"
+	RES_DL=$(awk "BEGIN{v=($steady_dl>$curl_dl?$steady_dl:$curl_dl); printf \"%.1f\", (v>$max_dl?v:$max_dl)}")
+	awk "BEGIN{exit !(($RES_DL+0) <= 0)}" && return 1
+
+	stop_requested && return 130
+
+	# Multi-stream upload (4 concurrent streams, 7s)
+	local ul_dir="$STATE_DIR/gl_ul.$$"
+	mkdir -p "$ul_dir"
+	local ul_buf="$ul_dir/buf.bin"
+	dd if=/dev/zero bs=1024k count=2 2>/dev/null > "$ul_buf"
+
+	local ul_end=$(( $(now) + 7 ))
+	local tx0=0 tx1=0 ema_ul=0 max_ul=0 utick=0 steady_tx0=0 steady_ut0=0
+	[ -n "$wan_if" ] && [ -f "/sys/class/net/$wan_if/statistics/tx_bytes" ] && tx0=$(cat "/sys/class/net/$wan_if/statistics/tx_bytes" 2>/dev/null || echo 0)
+
+	gl_ul_worker() {
+		local url="$1" buf="$2" out="$3" end_ts="$4" total=0 spd rem
+		while ! stop_requested; do
+			rem=$((end_ts - $(now)))
+			[ "$rem" -le 0 ] && break
+			spd=$(curl -4 -s -o /dev/null -w "%{size_upload}\n" --connect-timeout 3 --max-time "$rem" -X POST -H "Expect:" --data-binary @"$buf" "$url" 2>/dev/null)
+			total=$((total + ${spd%.*}))
+		done
+		printf '%s\n' "$total" > "$out"
+	}
+
+	gl_ul_worker "$ul_url" "$ul_buf" "$ul_dir/1" "$ul_end" & local u1=$!
+	gl_ul_worker "$ul_url" "$ul_buf" "$ul_dir/2" "$ul_end" & local u2=$!
+	gl_ul_worker "$ul_url" "$ul_buf" "$ul_dir/3" "$ul_end" & local u3=$!
+	gl_ul_worker "$ul_url" "$ul_buf" "$ul_dir/4" "$ul_end" & local u4=$!
+
+	while kill -0 "$u1" 2>/dev/null || kill -0 "$u2" 2>/dev/null || kill -0 "$u3" 2>/dev/null || kill -0 "$u4" 2>/dev/null; do
+		if stop_requested; then
+			kill -TERM "$u1" "$u2" "$u3" "$u4" 2>/dev/null
+			rm -rf "$ul_dir"
+			return 130
+		fi
+		sleep 1
+		utick=$((utick + 1))
+		local ul_now=0
+		if [ -n "$wan_if" ] && [ -f "/sys/class/net/$wan_if/statistics/tx_bytes" ]; then
+			tx1=$(cat "/sys/class/net/$wan_if/statistics/tx_bytes" 2>/dev/null || echo 0)
+			[ "$utick" -eq 1 ] && { steady_tx0=$tx1; steady_ut0=$(now); }
+			ul_now=$(awk "BEGIN{u=($tx1-$tx0)*8/1000000; printf \"%.1f\", (u>0?u:0)}")
+			tx0=$tx1
+			ema_ul=$(awk "BEGIN{e=($ema_ul<=0)?$ul_now:($ema_ul*0.45+$ul_now*0.55); printf \"%.1f\", e}")
+			max_ul=$(awk "BEGIN{printf \"%.1f\", ($ema_ul>$max_ul?$ema_ul:$max_ul)}")
+		fi
+		local uprog=$((79 + utick * 3))
+		[ "$uprog" -gt 96 ] && uprog=96
+		write_state 1 "$uprog" "国际节点 · 上传测速" "" "$cn_prev" "{\"download\":$RES_DL,\"upload\":${ema_ul:-0},\"ping\":$ping_avg,\"jitter\":$jitter_val,\"loss\":$loss_val,\"server\":\"$srv_name\",\"ip\":\"$srv_ip\",\"exit_ip\":\"$exit_ip\"}"
+		[ "$(now)" -ge "$ul_end" ] && [ "$utick" -ge 7 ] && break
+	done
+	kill -TERM "$u1" "$u2" "$u3" "$u4" 2>/dev/null
+	wait "$u1" "$u2" "$u3" "$u4" 2>/dev/null
+
+	local steady_ul=0 curl_ul=0
+	if [ -n "$wan_if" ] && [ "$steady_tx0" -gt 0 ] && [ -f "/sys/class/net/$wan_if/statistics/tx_bytes" ]; then
+		local tx_end=$(cat "/sys/class/net/$wan_if/statistics/tx_bytes" 2>/dev/null || echo 0)
+		local udt=$(( $(now) - steady_ut0 ))
+		[ "$udt" -ge 2 ] && steady_ul=$(awk "BEGIN{printf \"%.1f\", ($tx_end-$steady_tx0)*8/($udt*1000000)}")
+	fi
+	curl_ul=$(cat "$ul_dir"/1 "$ul_dir"/2 "$ul_dir"/3 "$ul_dir"/4 2>/dev/null | awk '{s+=$1} END{printf "%.1f", (s*8)/(7*1000000)}')
+	rm -rf "$ul_dir"
+	RES_UL=$(awk "BEGIN{v=($steady_ul>$curl_ul?$steady_ul:$curl_ul); printf \"%.1f\", (v>$max_ul?v:$max_ul)}")
+	RES_PING="$ping_avg"
+	RES_JITTER="$jitter_val"
+	RES_LOSS="$loss_val"
+	RES_SERVER="$srv_name"
+	RES_IP="$srv_ip"
+	RES_EXIT_IP="$exit_ip"
+	return 0
+}
+
 # Run a CLI command in the background while sampling WAN rx/tx bytes every second
 run_with_live_sample() {
 	local region="$1" cn_prev="$2" global_prev="$3" label="$4"
@@ -512,13 +678,28 @@ run_engine_once() {
 			fi
 			;;
 		ookla|speedtestcpp)
-			if command -v speedtest >/dev/null && speedtest --version 2>&1 | grep -qi "ookla"; then
+			if [ "$region" = global ] && [ "$GLOBAL_NODE" = cloudflare ] && run_global_cf "$cn_prev" "$global_prev"; then
+				:
+			elif command -v speedtest >/dev/null && speedtest --version 2>&1 | grep -qi "ookla"; then
 				run_with_live_sample "$region" "$cn_prev" "$global_prev" "$label" timeout 90 speedtest --format=json --accept-license --accept-gdpr
 				parse_ookla_official "$CLI_OUT" || { echo "Ookla 测速失败" >&2; return 1; }
 			elif command -v speedtest-go >/dev/null; then
-				run_with_live_sample "$region" "$cn_prev" "$global_prev" "$label" timeout 90 speedtest-go --json
+				local st_search=""
+				case "$GLOBAL_NODE" in
+					hk) st_search="Hong Kong" ;;
+					sg) st_search="Singapore" ;;
+					jp) st_search="Tokyo" ;;
+					us) st_search="Los Angeles" ;;
+				esac
+				if [ "$region" = global ] && [ -n "$st_search" ]; then
+					run_with_live_sample "$region" "$cn_prev" "$global_prev" "$label" timeout 90 speedtest-go --json --search="$st_search"
+				else
+					run_with_live_sample "$region" "$cn_prev" "$global_prev" "$label" timeout 90 speedtest-go --json
+				fi
 				if ! parse_speedtest_go "$CLI_OUT"; then
-					if command -v librespeed-cli >/dev/null; then
+					if [ "$region" = global ] && run_global_cf "$cn_prev" "$global_prev"; then
+						:
+					elif command -v librespeed-cli >/dev/null; then
 						run_with_live_sample "$region" "$cn_prev" "$global_prev" "$label" timeout 90 librespeed-cli --json --duration 8
 						parse_librespeed "$CLI_OUT" || { echo "国际测速节点连接失败" >&2; return 1; }
 					else
@@ -850,6 +1031,7 @@ CLI_ENGINE=""
 CLI_REGION=""
 CLI_SOURCE=""
 CLI_CN_NODE=""
+CLI_GLOBAL_NODE=""
 CLI_HOST=""
 while [ $# -gt 0 ]; do
 	case "$1" in
@@ -859,6 +1041,7 @@ while [ $# -gt 0 ]; do
 		--region) CLI_REGION="$2"; shift 2 ;;
 		--server-source) CLI_SOURCE="$2"; shift 2 ;;
 		--cn-node) CLI_CN_NODE="$2"; shift 2 ;;
+		--global-node) CLI_GLOBAL_NODE="$2"; shift 2 ;;
 		--host) CLI_HOST="$2"; shift 2 ;;
 		*) shift ;;
 	esac
@@ -868,9 +1051,11 @@ done
 [ -n "$CLI_REGION" ] && REGION="$CLI_REGION" || REGION="$(cfg region 2>/dev/null || echo cn)"
 [ -n "$CLI_SOURCE" ] && SOURCE="$CLI_SOURCE" || SOURCE="$(cfg server_source 2>/dev/null || echo auto)"
 [ -n "$CLI_CN_NODE" ] && CN_NODE="$CLI_CN_NODE" || CN_NODE="$(cfg cn_node 2>/dev/null || echo auto)"
+[ -n "$CLI_GLOBAL_NODE" ] && GLOBAL_NODE="$CLI_GLOBAL_NODE" || GLOBAL_NODE="$(cfg global_node 2>/dev/null || echo auto)"
 [ -z "$ENGINE" ] && ENGINE=ookla
 [ -z "$REGION" ] && REGION=cn
 [ -z "$SOURCE" ] && SOURCE=auto
 [ -z "$CN_NODE" ] && CN_NODE=auto
+[ -z "$GLOBAL_NODE" ] && GLOBAL_NODE=auto
 
 [ "$ACTION" = ping ] && do_ping || do_speed

@@ -23,6 +23,7 @@
     engine: 'ookla',
     region: 'cn',
     cnNode: 'auto',
+    globalNode: 'auto',
     serverSource: 'auto',
     theme: 'auto',
     baselineMbps: 500,
@@ -91,8 +92,15 @@
       tsinghua: '清华大学 TUNA 节点 (北京千兆骨干)',
       aliyun: '阿里云骨干节点 (华东/全国多线)'
     };
-    var serversGlobal = ['Hong Kong · Equinix', 'Singapore · Core', 'Tokyo · NTT', 'Los Angeles · CN2'];
-    var cnServer = cnMap[opts.cnNode] || '国内骨干直连 (腾讯·清华·阿里自动)', globalServer = pick(serversGlobal);
+    var globalMap = {
+      auto: 'Cloudflare · LAX',
+      hk: 'Hong Kong · Equinix',
+      sg: 'Singapore · Core',
+      jp: 'Tokyo · NTT',
+      us: 'Los Angeles · CN2',
+      speedtest: pick(['Hong Kong · Equinix', 'Singapore · Core', 'Tokyo · NTT', 'Los Angeles · CN2'])
+    };
+    var cnServer = cnMap[opts.cnNode] || '国内骨干直连 (腾讯·清华·阿里自动)', globalServer = globalMap[opts.globalNode] || 'Cloudflare · LAX';
     var cnTargetDl = Math.round(rand(520, 910)), cnTargetUl = Math.round(rand(180, 420));
     var cnPing = Math.round(rand(6, 18)), cnJitter = Math.round(rand(1, 4)), cnLoss = 0;
     var glTargetDl = Math.round(rand(140, 320)), glTargetUl = Math.round(rand(45, 150));

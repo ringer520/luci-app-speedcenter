@@ -9,7 +9,7 @@
     },
     "write": {
       "ubus": {
-        "speedcenter": [ "start", "stop", "ping_start", "save" ]
+        "speedcenter": [ "start", "stop", "ping_start", "history_clear", "save" ]
       },
       "uci": [ "speedcenter" ]
     }

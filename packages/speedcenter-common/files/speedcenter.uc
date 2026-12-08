@@ -19,6 +19,7 @@ const ENGINES = [ 'ookla', 'librespeed', 'speedtestcpp' ];
 const REGIONS = [ 'cn', 'global', 'both' ];
 const SOURCES = [ 'auto', 'cn', 'global' ];
 const CN_NODES = [ 'auto', 'tencent', 'tsinghua', 'aliyun' ];
+const GLOBAL_NODES = [ 'auto', 'hk', 'sg', 'jp', 'us', 'cloudflare' ];
 
 function ensure_dir() {
 	system(`mkdir -p ${STATE_DIR} ${HISTORY_DIR} 2>/dev/null`);
@@ -66,6 +67,7 @@ function default_config() {
 		engine: 'ookla',
 		region: 'cn',
 		cn_node: 'auto',
+		global_node: 'auto',
 		server_source: 'auto',
 		cn_server_list: '/usr/share/speedcenter/servers-cn.example.json',
 		global_server_list: '/usr/share/speedcenter/servers-global.example.json',
@@ -108,6 +110,7 @@ function start(args) {
 	const region = args.region ?? 'cn';
 	const source = args.server_source ?? 'auto';
 	const cnNode = index(CN_NODES, args.cn_node ?? 'auto') >= 0 ? args.cn_node : 'auto';
+	const globalNode = index(GLOBAL_NODES, args.global_node ?? 'auto') >= 0 ? args.global_node : 'auto';
 	if (index(ENGINES, engine) < 0 || index(REGIONS, region) < 0)
 		return { ok: false, error: 'invalid engine or region' };
 	if (index(SOURCES, source) < 0)
@@ -119,7 +122,7 @@ function start(args) {
 		return { ok: false, error: 'a measurement is already running' };
 
 	system(`rm -f ${STOP}`);
-	launch(`--start --engine ${engine} --region ${region} --server-source ${source} --cn-node ${cnNode}`);
+	launch(`--start --engine ${engine} --region ${region} --server-source ${source} --cn-node ${cnNode} --global-node ${globalNode}`);
 	return { ok: true };
 }
 
@@ -292,7 +295,7 @@ function config() {
 
 function save(args) {
 	const uci = cursor();
-	const fields = [ 'engine', 'region', 'cn_node', 'server_source', 'cn_server_list', 'global_server_list', 'theme' ];
+	const fields = [ 'engine', 'region', 'cn_node', 'global_node', 'server_source', 'cn_server_list', 'global_server_list', 'theme' ];
 	for (let k in fields)
 		uci.set('speedcenter', 'main', fields[k], args[fields[k]] ?? '');
 	uci.set('speedcenter', 'main', 'retention', int(args.retention ?? 30));
@@ -335,7 +338,7 @@ function save(args) {
 }
 
 const methods = {
-	start: { args: { engine: '', region: '', server_source: '', cn_node: '' }, call: start },
+	start: { args: { engine: '', region: '', server_source: '', cn_node: '', global_node: '' }, call: start },
 	stop: { call: stop },
 	status: { call: status },
 	result: { call: result },
@@ -346,7 +349,7 @@ const methods = {
 	config: { call: config },
 	save: {
 		args: {
-			engine: '', region: '', cn_node: '', server_source: '', cn_server_list: '',
+			engine: '', region: '', cn_node: '', global_node: '', server_source: '', cn_server_list: '',
 			global_server_list: '', retention: 0, schedule: '', theme: '', baseline_mbps: 0, targets: ''
 		},
 		call: save

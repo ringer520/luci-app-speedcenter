@@ -38,20 +38,31 @@
     var node = this.svg = svg('svg', { viewBox: '0 0 240 240', class: 'sc-gauge-svg', role: 'img' });
     var defs = svg('defs', {});
     var g1 = svg('linearGradient', { id: 'scg-dl', x1: '0%', y1: '100%', x2: '100%', y2: '0%' });
-    stop(g1, '0%', '#1e40af'); stop(g1, '100%', '#3b82f6');
+    stop(g1, '0%', '#1d4ed8'); stop(g1, '55%', '#3b82f6'); stop(g1, '100%', '#38bdf8');
     var g2 = svg('linearGradient', { id: 'scg-ul', x1: '0%', y1: '100%', x2: '100%', y2: '0%' });
-    stop(g2, '0%', '#0f766e'); stop(g2, '100%', '#14b8a6');
+    stop(g2, '0%', '#0f766e'); stop(g2, '55%', '#14b8a6'); stop(g2, '100%', '#2dd4bf');
     var g3 = svg('linearGradient', { id: 'scg-nd', x1: '0%', y1: '0%', x2: '0%', y2: '100%' });
-    stop(g3, '0%', '#2563eb'); stop(g3, '70%', '#1e293b'); stop(g3, '100%', '#64748b');
-    defs.appendChild(g1); defs.appendChild(g2); defs.appendChild(g3);
+    stop(g3, '0%', '#38bdf8'); stop(g3, '45%', '#2563eb'); stop(g3, '100%', '#334155');
+    var glow = svg('filter', { id: 'scg-glow', x: '-20%', y: '-20%', width: '140%', height: '140%' });
+    glow.appendChild(svg('feGaussianBlur', { stdDeviation: '2.6', result: 'blur' }));
+    var merge = svg('feMerge', {});
+    merge.appendChild(svg('feMergeNode', { in: 'blur' }));
+    merge.appendChild(svg('feMergeNode', { in: 'SourceGraphic' }));
+    glow.appendChild(merge);
+    defs.appendChild(g1); defs.appendChild(g2); defs.appendChild(g3); defs.appendChild(glow);
     node.appendChild(defs);
 
-    node.appendChild(svg('circle', { cx: D.cx, cy: D.cy, r: 109, fill: 'none', stroke: 'var(--sc-border)', 'stroke-width': 0.8, 'stroke-opacity': 0.7 }));
-    node.appendChild(svg('circle', { cx: D.cx, cy: D.cy, r: 62, fill: 'var(--sc-dial-inner)', stroke: 'var(--sc-border)', 'stroke-width': 1 }));
-    node.appendChild(svg('path', { d: arcPath(D.rO), fill: 'none', stroke: 'var(--sc-track)', 'stroke-width': 11, 'stroke-linecap': 'round' }));
-    var fgO = svg('path', { d: arcPath(D.rO), fill: 'none', stroke: 'url(#scg-dl)', 'stroke-width': 11, 'stroke-linecap': 'round', class: 'sc-arc-fg', 'stroke-dasharray': '0 ' + D.arcO.toFixed(1) });
-    node.appendChild(svg('path', { d: arcPath(D.rI), fill: 'none', stroke: 'var(--sc-track)', 'stroke-width': 5.5, 'stroke-linecap': 'round', 'stroke-opacity': 0.7 }));
-    var fgI = svg('path', { d: arcPath(D.rI), fill: 'none', stroke: 'url(#scg-ul)', 'stroke-width': 5.5, 'stroke-linecap': 'round', class: 'sc-arc-ul-fg', 'stroke-dasharray': '0 ' + D.arcI.toFixed(1) });
+    // Outer precision bezel + recessed inner dial
+    node.appendChild(svg('circle', { cx: D.cx, cy: D.cy, r: 112, fill: 'none', stroke: 'var(--sc-border)', 'stroke-width': 1, 'stroke-opacity': 0.85 }));
+    node.appendChild(svg('circle', { cx: D.cx, cy: D.cy, r: 100, fill: 'none', stroke: 'var(--sc-border)', 'stroke-width': 0.6, 'stroke-dasharray': '2 4', 'stroke-opacity': 0.55 }));
+    node.appendChild(svg('circle', { cx: D.cx, cy: D.cy, r: 62, fill: 'var(--sc-dial-inner)', stroke: 'var(--sc-border)', 'stroke-width': 1.1 }));
+    node.appendChild(svg('circle', { cx: D.cx, cy: D.cy, r: 58, fill: 'none', stroke: 'var(--sc-border)', 'stroke-width': 0.5, 'stroke-opacity': 0.45 }));
+
+    // Track & glowing active arcs
+    node.appendChild(svg('path', { d: arcPath(D.rO), fill: 'none', stroke: 'var(--sc-track)', 'stroke-width': 10.5, 'stroke-linecap': 'round' }));
+    var fgO = svg('path', { d: arcPath(D.rO), fill: 'none', stroke: 'url(#scg-dl)', 'stroke-width': 10.5, 'stroke-linecap': 'round', filter: 'url(#scg-glow)', class: 'sc-arc-fg', 'stroke-dasharray': '0 ' + D.arcO.toFixed(1) });
+    node.appendChild(svg('path', { d: arcPath(D.rI), fill: 'none', stroke: 'var(--sc-track)', 'stroke-width': 5, 'stroke-linecap': 'round', 'stroke-opacity': 0.7 }));
+    var fgI = svg('path', { d: arcPath(D.rI), fill: 'none', stroke: 'url(#scg-ul)', 'stroke-width': 5, 'stroke-linecap': 'round', class: 'sc-arc-ul-fg', 'stroke-dasharray': '0 ' + D.arcI.toFixed(1) });
     node.appendChild(fgO);
     node.appendChild(fgI);
 
@@ -60,10 +71,10 @@
     for (var i = 0; i <= TICKS; i++) {
       var major = i % 10 === 0, mid = i % 5 === 0 && !major;
       var a = polar(D.cx, D.cy, D.start + D.sweep * i / TICKS, major ? 100 : mid ? 102 : 103.5);
-      var b = polar(D.cx, D.cy, D.start + D.sweep * i / TICKS, major ? 108 : 106.5);
+      var b = polar(D.cx, D.cy, D.start + D.sweep * i / TICKS, major ? 108.5 : 106.5);
       var ln = svg('line', {
         x1: a[0].toFixed(2), y1: a[1].toFixed(2), x2: b[0].toFixed(2), y2: b[1].toFixed(2),
-        stroke: 'var(--sc-muted)', 'stroke-width': major ? 2.2 : mid ? 1.4 : 0.9, 'stroke-opacity': major ? 0.6 : 0.25
+        stroke: 'var(--sc-muted)', 'stroke-width': major ? 2 : mid ? 1.3 : 0.85, 'stroke-opacity': major ? 0.65 : 0.25
       });
       ln._major = major;
       ticks.push(ln);
@@ -71,25 +82,27 @@
     }
     node.appendChild(tg);
 
-    var comet = svg('circle', { cx: 0, cy: 0, r: 4.5, fill: '#fff', stroke: 'var(--sc-accent)', 'stroke-width': 2.5, opacity: 0 });
+    var comet = svg('circle', { cx: 0, cy: 0, r: 4.6, fill: '#fff', stroke: '#38bdf8', 'stroke-width': 2.4, filter: 'url(#scg-glow)', opacity: 0 });
     node.appendChild(comet);
 
+    // Tapered diamond needle with counterweight + dual-ring metallic hub
     var needle = svg('g', { class: 'sc-needle' });
-    needle.appendChild(svg('polygon', { points: '120,38 118.2,128 120,144 121.8,128', fill: 'url(#scg-nd)' }));
+    needle.appendChild(svg('polygon', { points: '120,37 117.8,128 120,145 122.2,128', fill: 'url(#scg-nd)' }));
     node.appendChild(needle);
-    node.appendChild(svg('circle', { cx: D.cx, cy: D.cy, r: 9.5, fill: 'var(--sc-surface-solid)', stroke: 'var(--sc-accent)', 'stroke-width': 2.5 }));
-    node.appendChild(svg('circle', { cx: D.cx, cy: D.cy, r: 3.4, fill: 'var(--sc-accent)' }));
+    node.appendChild(svg('circle', { cx: D.cx, cy: D.cy, r: 10.5, fill: 'var(--sc-surface-solid)', stroke: 'var(--sc-border)', 'stroke-width': 1.5 }));
+    node.appendChild(svg('circle', { cx: D.cx, cy: D.cy, r: 7, fill: 'var(--sc-surface-solid)', stroke: 'var(--sc-accent)', 'stroke-width': 2.2 }));
+    node.appendChild(svg('circle', { cx: D.cx, cy: D.cy, r: 2.6, fill: '#38bdf8' }));
 
     // NOTE: the first <text> node is the live value (relied on by the test-suite).
     var valT = text({ x: D.cx, y: 180, 'text-anchor': 'middle', fill: 'var(--sc-text)', 'font-size': 28, 'font-weight': 800, class: 'sc-val' }, '--');
-    var modeT = text({ x: D.cx, y: 157, 'text-anchor': 'middle', fill: 'var(--sc-accent)', 'font-size': 9.5, 'font-weight': 700, 'letter-spacing': '0.08em' }, '↓ DOWNLOAD');
-    var unitT = text({ x: D.cx, y: 196, 'text-anchor': 'middle', fill: 'var(--sc-muted)', 'font-size': 11, 'font-weight': 700 }, 'Mbps');
+    var modeT = text({ x: D.cx, y: 156, 'text-anchor': 'middle', fill: 'var(--sc-accent)', 'font-size': 9.5, 'font-weight': 700, 'letter-spacing': '0.09em' }, '↓ DOWNLOAD');
+    var unitT = text({ x: D.cx, y: 196, 'text-anchor': 'middle', fill: 'var(--sc-muted)', 'font-size': 11, 'font-weight': 650 }, 'Mbps');
     node.appendChild(valT);
     node.appendChild(modeT);
     node.appendChild(unitT);
-    node.appendChild(text({ x: 52, y: 220, 'text-anchor': 'middle', fill: 'var(--sc-faint)', 'font-size': 10.5, 'font-weight': 700 }, '0'));
-    var midT = text({ x: D.cx, y: 12, 'text-anchor': 'middle', fill: 'var(--sc-faint)', 'font-size': 10, 'font-weight': 700 }, '500');
-    var maxT = text({ x: 188, y: 220, 'text-anchor': 'middle', fill: 'var(--sc-faint)', 'font-size': 10.5, 'font-weight': 700 }, '1000');
+    node.appendChild(text({ x: 48, y: 218, 'text-anchor': 'middle', fill: 'var(--sc-faint)', 'font-size': 10, 'font-weight': 700 }, '0'));
+    var midT = text({ x: D.cx, y: 11, 'text-anchor': 'middle', fill: 'var(--sc-faint)', 'font-size': 10, 'font-weight': 700 }, '500');
+    var maxT = text({ x: 192, y: 218, 'text-anchor': 'middle', fill: 'var(--sc-faint)', 'font-size': 10, 'font-weight': 700 }, '1000');
     node.appendChild(midT);
     node.appendChild(maxT);
 
