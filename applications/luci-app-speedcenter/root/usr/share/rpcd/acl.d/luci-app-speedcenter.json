@@ -3,13 +3,13 @@
     "description": "Grant access to SpeedCenter measurements and configuration",
     "read": {
       "ubus": {
-        "speedcenter": [ "status", "result", "history", "ping", "config" ]
+        "speedcenter": [ "status", "result", "history", "ping", "config", "check_update", "update_status" ]
       },
       "uci": [ "speedcenter" ]
     },
     "write": {
       "ubus": {
-        "speedcenter": [ "start", "stop", "ping_start", "history_clear", "save" ]
+        "speedcenter": [ "start", "stop", "ping_start", "history_clear", "do_update", "save" ]
       },
       "uci": [ "speedcenter" ]
     }

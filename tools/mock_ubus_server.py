@@ -47,6 +47,12 @@ def method_result(method, params):
     if method == "history_clear":
         HISTORY.clear()
         return {"ok": True}
+    if method == "check_update":
+        return {"ok": True, "current": "0.6.0-r1", "latest": "v0.6.0", "has_update": False, "url": "https://github.com/ringer520/luci-app-speedcenter/releases/latest", "notes": ""}
+    if method == "do_update":
+        return {"ok": True}
+    if method == "update_status":
+        return {"running": False, "stage": "done", "message": "已更新", "error": "", "version": "v0.6.0", "updated": int(time.time())}
     if method == "ping":
         return PING
     if method == "result":

@@ -213,8 +213,21 @@
     check: 'M5 12.5l4.2 4.2L19 7',
     direct: 'M4 12h16m-4-4l4 4-4 4',
     globe: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm-9 10h18M12 2a14.5 14.5 0 0 1 0 20 14.5 14.5 0 0 1 0-20z',
+    update: 'M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8m0-5v5h5m-5 4a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16m0 5v-5h-5',
+    list: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01',
+    trophy: 'M6 9H4.5a2.5 2.5 0 0 1 0-5H6m12 5h1.5a2.5 2.5 0 0 0 0-5H18M4 22h16m-10-7.34V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22m7-7.34V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22M18 2H6v7a6 6 0 0 0 12 0V2z',
+    server: 'M4 5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5zm0 10a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-4zm4-8h.01M8 17h.01',
+    clock: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zm0-14v4l3 2',
+    plus: 'M12 5v14M5 12h14',
     github: 'M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4M9 18c-4.51 2-5-2-7-2'
   };
+
+  function githubIcon(size) {
+    var sz = size || 18;
+    var s = svg('svg', { viewBox: '0 0 24 24', width: sz, height: sz, class: 'sc-gh-svg', fill: 'currentColor' });
+    s.appendChild(svg('path', { d: 'M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.71 1.26 3.37.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.05 11.05 0 0 1 5.79 0c2.21-1.49 3.18-1.18 3.18-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.42-2.69 5.39-5.26 5.68.41.36.78 1.06.78 2.14 0 1.55-.01 2.79-.01 3.17 0 .31.21.67.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z' }));
+    return s;
+  }
 
   function icon(name, size) {
     var d = UI_ICONS[name];
@@ -273,6 +286,6 @@
     svg: svg, el: el, fmt: fmt, speedText: speedText, unitLabel: unitLabel, scaleLabel: scaleLabel,
     pingGrade: pingGrade, dialMax: dialMax, csvCell: csvCell, relTime: relTime, rowEpoch: rowEpoch,
     polar: polar, smoothPath: smoothPath, toast: toast, siteIcon: siteIcon, brandIcon: brandIcon,
-    icon: icon, copyText: copyText, tweenNum: tweenNum
+    icon: icon, githubIcon: githubIcon, copyText: copyText, tweenNum: tweenNum
   };
 })(typeof window !== 'undefined' ? window : this);

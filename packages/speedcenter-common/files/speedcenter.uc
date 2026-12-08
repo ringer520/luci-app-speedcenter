@@ -289,6 +289,56 @@ function history_clear() {
 	return { ok: true };
 }
 
+function installed_version() {
+	const out = readfile('/tmp/speedcenter/.ver_tmp');
+	system(`(apk info -v 2>/dev/null | sed -n 's/^speedcenter-common-//p' || opkg list-installed speedcenter-common 2>/dev/null | awk '{print $3}') | head -n 1 > /tmp/speedcenter/.ver_tmp`);
+	const v = trim(readfile('/tmp/speedcenter/.ver_tmp') ?? '');
+	return v != '' ? v : '0.6.0-r1';
+}
+
+function check_update() {
+	ensure_dir();
+	const current = installed_version();
+	const curNorm = replace(replace(current, /^v/, ''), /-r[0-9]+$/, '');
+	system(`curl -4 -sL -A "SpeedCenter-Updater" --connect-timeout 4 --max-time 8 "https://api.github.com/repos/ringer520/luci-app-speedcenter/releases/latest" > /tmp/speedcenter/.gh_rel.json 2>/dev/null`);
+	const rel = read_json('/tmp/speedcenter/.gh_rel.json');
+	if (!rel || !rel.tag_name)
+		return { ok: false, current: current, latest: '', has_update: false, error: '无法连接 GitHub 获取最新版本' };
+	const latest = trim(rel.tag_name);
+	const latNorm = replace(latest, /^v/, '');
+	const hasUpdate = latNorm != '' && latNorm != curNorm;
+	return {
+		ok: true,
+		current: current,
+		latest: latest,
+		has_update: hasUpdate,
+		url: rel.html_url ?? 'https://github.com/ringer520/luci-app-speedcenter/releases/latest',
+		notes: substr(rel.body ?? '', 0, 420)
+	};
+}
+
+function do_update() {
+	ensure_dir();
+	writefile(`${STATE_DIR}/update.json`, `{"running":true,"stage":"starting","message":"正在启动在线更新…","error":"","version":"","updated":${time()}}`);
+	launch('--update');
+	return { ok: true };
+}
+
+function update_status() {
+	ensure_dir();
+	const data = read_json(`${STATE_DIR}/update.json`);
+	if (!data)
+		return { running: false, stage: 'idle', message: '', error: '', version: '', updated: 0 };
+	return {
+		running: !!data.running,
+		stage: data.stage ?? 'idle',
+		message: data.message ?? '',
+		error: data.error ?? '',
+		version: data.version ?? '',
+		updated: int(data.updated ?? 0)
+	};
+}
+
 function config() {
 	return get_config();
 }
@@ -344,6 +394,9 @@ const methods = {
 	result: { call: result },
 	history: { args: { from: 0, limit: 0, to: 0 }, call: history },
 	history_clear: { call: history_clear },
+	check_update: { call: check_update },
+	do_update: { call: do_update },
+	update_status: { call: update_status },
 	ping_start: { args: { region: '', host: '' }, call: ping_start },
 	ping: { call: ping },
 	config: { call: config },

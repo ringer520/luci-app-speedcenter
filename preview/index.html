@@ -208,6 +208,11 @@
     },
     getHistory: function () { return Promise.resolve(JSON.parse(JSON.stringify(history))); },
     clearHistory: function () { history = []; return Promise.resolve(true); },
+    checkUpdate: function () {
+      return Promise.resolve({ ok: true, current: '0.6.0-r1', latest: 'v0.6.0', has_update: false, url: 'https://github.com/ringer520/luci-app-speedcenter/releases/latest', notes: '当前已是最新版本' });
+    },
+    doUpdate: function () { return Promise.resolve({ ok: true }); },
+    getUpdateStatus: function () { return Promise.resolve({ running: false, stage: 'done', message: '已是最新版本', error: '', version: 'v0.6.0', updated: Math.floor(Date.now() / 1000) }); },
     getPing: function () { return Promise.resolve(JSON.parse(JSON.stringify(ping))); },
     startPing: function (region, host) {
       var keys = (!region || region === 'both') ? ['cn', 'global'] : [region];

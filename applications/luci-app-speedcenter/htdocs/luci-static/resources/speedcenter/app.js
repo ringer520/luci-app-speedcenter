@@ -14,6 +14,7 @@
       tab: 'overview', region: 'cn', cnNode: 'auto', globalNode: 'auto', unit: initUnit, theme: 'auto', config: {},
       status: { running: false, progress: 0, phase: '', live: {}, lastResult: null },
       ping: { updated: 0, egress: { cn: {}, global: {} }, cn: [], global: [] }, probing: false, probingHost: '',
+      update: { checking: false, updating: false, current: '', latest: '', has_update: false, message: '', url: '', notes: '' },
       history: [], historyRange: 'all', historyRegion: 'all', lastHist: { cn: null, global: null }, lastEpoch: 0,
       series: { cn: { dl: [], ul: [] }, global: { dl: [], ul: [] } }
     };
@@ -101,7 +102,10 @@
         rerenderView();
         clearTimeout(pingPollTimer);
         adapter.startPing(reg, targetHost).then(function () {
-          U.toast(targetHost ? ('正在探测 ' + (label || targetHost) + '…') : '正在探测站点延迟与双线出口 IP…');
+          function avgMs(arr) {
+            var v = (arr || []).map(function (x) { return x.current; }).filter(function (x) { return typeof x === 'number' && x > 0; });
+            return v.length ? Math.round(v.reduce(function (a, b) { return a + b; }, 0) / v.length) + 'ms' : '--';
+          }
           function checkPing() {
             adapter.getPing().then(function (d) {
               d = d || { updated: 0, egress: { cn: {}, global: {} }, cn: [], global: [] };
@@ -111,18 +115,89 @@
                 S.probing = false;
                 S.probingHost = '';
                 rerenderView();
-                if (done) U.toast(targetHost ? ((label || targetHost) + ' 延迟已更新') : '延迟与出口 IP 探测完成');
+                if (!targetHost && done) U.toast('延迟探测完成 · 国内 ' + avgMs(d.cn) + ' · 海外 ' + avgMs(d.global));
               } else {
                 rerenderView();
-                pingPollTimer = setTimeout(checkPing, targetHost ? 450 : 700);
+                pingPollTimer = setTimeout(checkPing, targetHost ? 400 : 700);
               }
             }).catch(function () {
               if (Date.now() - startedAt >= 9000) { S.probing = false; S.probingHost = ''; rerenderView(); }
               else pingPollTimer = setTimeout(checkPing, 800);
             });
           }
-          pingPollTimer = setTimeout(checkPing, targetHost ? 500 : 900);
+          pingPollTimer = setTimeout(checkPing, targetHost ? 450 : 900);
         }).catch(function (e) { S.probing = false; S.probingHost = ''; rerenderView(); U.toast('探测失败: ' + e, true); });
+      },
+
+      checkUpdate: function (silent) {
+        if (S.update.checking || !adapter.checkUpdate) return Promise.resolve();
+        S.update.checking = true;
+        rerenderView();
+        return adapter.checkUpdate().then(function (r) {
+          r = r || {};
+          S.update = Object.assign({}, S.update, {
+            checking: false,
+            current: r.current || S.update.current || '0.6.0-r1',
+            latest: r.latest || '',
+            has_update: !!r.has_update,
+            url: r.url || 'https://github.com/ringer520/luci-app-speedcenter/releases/latest',
+            notes: r.notes || '',
+            message: r.ok ? (r.has_update ? ('发现新版本 ' + r.latest) : '当前已是最新版本') : (r.error || '检查更新失败')
+          });
+          updateBadge();
+          rerenderView();
+          if (!silent) U.toast(S.update.message, !r.ok);
+        }).catch(function (e) {
+          S.update.checking = false;
+          S.update.message = '检查更新失败';
+          rerenderView();
+          if (!silent) U.toast('检查更新失败: ' + e, true);
+        });
+      },
+
+      doUpdate: function () {
+        if (S.update.updating || !adapter.doUpdate) return;
+        S.update.updating = true;
+        S.update.message = '正在启动在线更新…';
+        rerenderView();
+        adapter.doUpdate().then(function () {
+          U.toast('已启动在线更新，请稍候…');
+          var t0 = Date.now();
+          function pollUpd() {
+            adapter.getUpdateStatus().then(function (st) {
+              st = st || {};
+              S.update.message = st.message || S.update.message;
+              if (!st.running && (st.stage === 'done' || st.stage === 'error')) {
+                S.update.updating = false;
+                if (st.stage === 'done') {
+                  S.update.has_update = false;
+                  updateBadge();
+                  rerenderView();
+                  U.toast(st.message || '更新完成，即将刷新页面');
+                  setTimeout(function () { if (root.location) root.location.reload(); }, 1800);
+                } else {
+                  rerenderView();
+                  U.toast(st.message || '更新失败', true);
+                }
+              } else if (Date.now() - t0 < 90000) {
+                rerenderView();
+                setTimeout(pollUpd, 1200);
+              } else {
+                S.update.updating = false;
+                rerenderView();
+                U.toast('更新超时，请稍后刷新查看', true);
+              }
+            }).catch(function () {
+              if (Date.now() - t0 < 90000) setTimeout(pollUpd, 1500);
+              else { S.update.updating = false; rerenderView(); }
+            });
+          }
+          setTimeout(pollUpd, 1200);
+        }).catch(function (e) {
+          S.update.updating = false;
+          rerenderView();
+          U.toast('启动更新失败: ' + e, true);
+        });
       },
 
       refreshPing: function () {
@@ -190,7 +265,7 @@
       return s;
     }
 
-    var themeBtn = h('button', { class: 'sc-icon-btn', title: '主题：自动 / 浅色 / 深色', onclick: function () {
+    var themeBtn = h('button', { class: 'sc-icon-btn', id: 'sc-theme-btn', title: '主题：自动 / 浅色 / 深色', onclick: function () {
       S.theme = S.theme === 'light' ? 'dark' : S.theme === 'dark' ? 'auto' : 'light';
       applyTheme();
       adapter.saveConfig(Object.assign({}, S.config, { theme: S.theme, region: S.region, cnNode: S.cnNode })).catch(function () {});
@@ -268,6 +343,19 @@
       fav.href = 'data:image/svg+xml,' + encodeURIComponent(new XMLSerializer().serializeToString(U.brandIcon(64)));
       document.head.appendChild(fav);
     }
+    var updBtn = h('button', {
+      class: 'sc-icon-btn sc-upd-btn',
+      id: 'sc-update-btn',
+      title: '检查更新 / 一键升级',
+      onclick: function () {
+        if (S.update.has_update) { go('settings'); }
+        else A.checkUpdate(false);
+      }
+    }, [U.icon('update', 15)]);
+    function updateBadge() {
+      updBtn.classList.toggle('has-update', !!S.update.has_update);
+      updBtn.title = S.update.has_update ? ('发现新版本 ' + S.update.latest + '，点击前往一键更新') : '检查更新';
+    }
     var ghLink = h('a', {
       class: 'sc-icon-btn sc-gh-btn',
       id: 'sc-github-link',
@@ -275,7 +363,7 @@
       target: '_blank',
       rel: 'noopener noreferrer',
       title: 'GitHub 仓库'
-    }, [U.icon('github', 16)]);
+    }, [U.githubIcon(18)]);
 
     host.innerHTML = '';
     host.appendChild(h('div', { class: 'sc-header' }, [h('div', { class: 'sc-header-inner' }, [
@@ -284,7 +372,7 @@
         h('div', { class: 'sc-brand' }, [h('h1', { text: 'SpeedCenter' }), h('p', { text: '分线带宽测速 · 全球延迟观测' })])
       ]),
       tabsBox,
-      h('div', { class: 'sc-header-right' }, [pill, unitBtn, ghLink, themeBtn])
+      h('div', { class: 'sc-header-right' }, [pill, unitBtn, updBtn, ghLink, themeBtn])
     ])]));
     host.appendChild(h('div', { class: 'sc-wrap' }, [main]));
 
@@ -310,6 +398,7 @@
       // first boot: nothing probed yet → kick one off so the monitor page is not empty
       var any = (S.ping.cn || []).concat(S.ping.global || []);
       if (any.length && any.every(function (p) { return p.current == null; })) setTimeout(A.refreshPing, 2200);
+      setTimeout(function () { A.checkUpdate(true); }, 1800);
       schedulePoll(500);
     });
     setInterval(function () { if (!document.hidden && S.tab === 'overview' && !S.status.running) A.refreshPing(); }, 10000);

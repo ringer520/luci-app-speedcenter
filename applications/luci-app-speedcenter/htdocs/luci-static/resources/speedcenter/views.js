@@ -157,32 +157,46 @@
       compareRow('cn'), compareRow('global')
     ]);
 
-    // --- embedded website latency section
-    var pingLists = {}, pingSums = {}, pingEgress = {};
+    // --- embedded website latency section (2-row clean header + surgical DOM reuse)
+    var pingLists = {}, pingSums = {}, pingEgress = {}, pingEgressTxt = {};
+    var rowMaps = { cn: {}, global: {} }, listKeys = { cn: '', global: '' };
     function pingGroup(key, title) {
       pingLists[key] = h('div', { class: 'sc-ping-list', id: 'sc-ping-list-' + key });
       pingSums[key] = h('span', { class: 'sc-ping-sum-pill', id: 'sc-ping-summary-' + key });
-      pingEgress[key] = h('span', { class: 'sc-egress-badge', id: 'sc-ping-egress-' + key, style: { display: 'none' } });
+      pingEgressTxt[key] = h('span', { class: 'sc-egress-txt' });
+      pingEgress[key] = h('button', {
+        type: 'button',
+        class: 'sc-egress-badge sc-panel-egress',
+        id: 'sc-ping-egress-' + key,
+        title: '点击复制出口 IP',
+        style: { display: 'none' },
+        onclick: function () {
+          var eg = (S.ping && S.ping.egress && S.ping.egress[key]) || {};
+          if (eg.ip) U.copyText(eg.ip, '出口 IP');
+        }
+      }, [U.icon(key === 'cn' ? 'direct' : 'globe', 11), pingEgressTxt[key], h('span', { class: 'sc-egress-cp' }, [U.icon('copy', 11)])]);
       return h('div', { class: 'sc-card sc-pingpanel ' + key + ' sc-animate-in', id: 'sc-ping-card-' + key }, [
         h('div', { class: 'sc-panel-head' }, [
-          h('div', { class: 'sc-title-row' }, [h('i', { class: 'sc-dot ' + key }), h('h3', { text: title }), pingEgress[key]]),
+          h('div', { class: 'sc-title-row' }, [h('i', { class: 'sc-dot ' + key }), h('h3', { text: title })]),
           pingSums[key]
         ]),
+        h('div', { class: 'sc-panel-sub' }, [pingEgress[key]]),
         pingLists[key]
       ]);
     }
     var spinSvg = '<svg class="sc-spin" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>';
+    var miniSpinSvg = '<svg class="sc-spin" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>';
     var radarSvg = '<svg class="sc-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a10 10 0 1 0 10 10M12 6a6 6 0 1 0 6 6m-6-2a2 2 0 1 0 2 2m-2 0l5-5"/></svg>';
     var probeBtn = h('button', { class: 'sc-btn primary sm', id: 'sc-ping-all', onclick: function () { A.startPing('both'); } });
-    function setProbeBtn(probing) {
-      probeBtn.disabled = !!probing;
-      probeBtn.innerHTML = probing ? spinSvg + '<span>探测中…</span>' : radarSvg + '<span>全部探测</span>';
+    function setProbeBtn(allProbing, anyProbing) {
+      probeBtn.disabled = !!anyProbing;
+      probeBtn.innerHTML = allProbing ? spinSvg + '<span>探测中…</span>' : radarSvg + '<span>全部探测</span>';
     }
-    setProbeBtn(S.probing);
+    setProbeBtn(S.probing && !S.probingHost, S.probing);
 
     var latencySec = h('div', { class: 'sc-latency-sec sc-animate-in', id: 'sc-latency-sec' }, [
       h('div', { class: 'sc-sec-head' }, [
-        h('div', { class: 'sc-sec-title' }, [h('h2', { class: 'sc-toolbar-title', text: '常用网站延迟' }), h('span', { class: 'hint', text: '国内直连 · 海外并发 · 点击卡片可单独探测' })]),
+        h('div', { class: 'sc-sec-title' }, [h('h2', { class: 'sc-toolbar-title', text: '常用网站延迟' }), h('span', { class: 'hint', text: '点击任意卡片可单独探测该站点' })]),
         probeBtn
       ]),
       h('div', { class: 'sc-ping-grid' }, [
@@ -191,24 +205,11 @@
       ])
     ]);
 
-    function pingRow(it, key, rowProbing, pop, idx) {
-      var ok = typeof it.current === 'number' && it.current > 0, g = U.pingGrade(ok ? it.current : null);
-      var timedOut = !ok && it.samples && it.samples.length > 0 && it.loss >= 100;
-      var samples = (it.samples || []).filter(function (v) { return typeof v === 'number' && v > 0; });
-      var tip = '点击单独探测 ' + it.name + (timedOut ? ' · 当前超时/不可达 (100% 丢包)' : samples.length
-        ? ' · 最近 ' + samples.length + ' 次: ' + samples.slice(-5).map(function (v) { return Math.round(v) + 'ms'; }).join(' / ')
-        : '');
-      var bars = !rowProbing ? C.miniBars(it.samples) : null;
-      var valNode = rowProbing
-        ? h('span', { class: 'sc-ping-val probing' }, [h('span', { class: 'sc-dots' }, [h('i'), h('i'), h('i')])])
-        : h('div', { class: 'sc-ping-right' }, [
-            bars,
-            h('span', { class: 'sc-ping-val ' + (timedOut ? 'bad' : g.cls) + (pop && ok ? ' sc-val-pop' : ''), text: ok ? U.fmt(it.current, 0) + ' ms' : (timedOut ? '超时' : '--') })
-          ]);
-      return h('div', {
-        class: 'sc-ping-row ' + (rowProbing ? 'probing ' : '') + (timedOut ? 'bad' : g.cls) + (pop ? ' sc-row-pop' : ''),
+    function createPingRow(it, key, idx) {
+      var valSlot = h('div', { class: 'sc-ping-right' });
+      var el = h('div', {
+        class: 'sc-ping-row idle',
         style: { '--sc-i': idx || 0 },
-        title: tip,
         role: 'button',
         tabindex: '0',
         onclick: function () { if (!S.probing) A.startPing(key, it.host, it.name); },
@@ -218,13 +219,44 @@
           h('div', { class: 'sc-ping-name', text: it.name }),
           h('div', { class: 'sc-ping-host', text: it.host })
         ])]),
-        valNode
+        valSlot
       ]);
+      return { el: el, valSlot: valSlot, sig: '' };
+    }
+
+    function patchPingRow(rec, it, rowProbing, isSingle, pop) {
+      var ok = typeof it.current === 'number' && it.current > 0, g = U.pingGrade(ok ? it.current : null);
+      var timedOut = !ok && it.samples && it.samples.length > 0 && it.loss >= 100;
+      var sig = (rowProbing ? 'P' : 'I') + ':' + (isSingle ? 'S' : 'A') + ':' + (it.current || 0) + ':' + (it.loss || 0) + ':' + (it.samples ? it.samples.length : 0) + ':' + (pop ? '1' : '0');
+      if (rec.sig === sig) return;
+      rec.sig = sig;
+      var samples = (it.samples || []).filter(function (v) { return typeof v === 'number' && v > 0; });
+      rec.el.title = '点击单独探测 ' + it.name + (timedOut ? ' · 当前超时/不可达 (100% 丢包)' : samples.length
+        ? ' · 最近 ' + samples.length + ' 次: ' + samples.slice(-5).map(function (v) { return Math.round(v) + 'ms'; }).join(' / ')
+        : '');
+      rec.el.className = 'sc-ping-row ' + (rowProbing ? 'probing ' : '') + (timedOut ? 'bad' : g.cls) + (pop ? ' sc-row-pop' : '');
+      rec.valSlot.innerHTML = '';
+      if (rowProbing) {
+        if (isSingle) {
+          var mp = h('span', { class: 'sc-mini-probe' });
+          mp.innerHTML = miniSpinSvg + '<span>探测中</span>';
+          rec.valSlot.appendChild(mp);
+        } else {
+          rec.valSlot.appendChild(h('span', { class: 'sc-ping-val probing' }, [h('span', { class: 'sc-dots' }, [h('i'), h('i'), h('i')])]));
+        }
+      } else {
+        var bars = C.miniBars(it.samples);
+        if (bars) rec.valSlot.appendChild(bars);
+        rec.valSlot.appendChild(h('span', {
+          class: 'sc-ping-val ' + (timedOut ? 'bad' : g.cls) + (pop && ok ? ' sc-val-pop' : ''),
+          text: ok ? U.fmt(it.current, 0) + ' ms' : (timedOut ? '超时' : '--')
+        }));
+      }
     }
 
     var focusFold = h('div', { class: 'sc-focus-fold' }, [h('div', { class: 'sc-focus-inner' }, [compare, latencySec])]);
     var node = h('div', { class: 'sc-view' }, [stage, focusFold]);
-    var wasRunning = false, flashTimer = null, wasProbing = false, wasProbingHost = '', pingSig = '';
+    var wasRunning = false, wasFocusUl = false, flashTimer = null, wasProbing = false, wasProbingHost = '', pingSig = '';
 
     function activeKey() {
       return S.region === 'global' ? 'global' : 'cn';
@@ -293,6 +325,14 @@
       progressBar.classList.toggle('running', running);
       progress.style.width = (running ? st.progress || 0 : hasDl ? 100 : 0) + '%';
       node.classList.toggle('focus', running);
+      if (running && focusUl && !wasFocusUl) {
+        var dlCell = stage.querySelector('.sc-quad .sc-cell.dl');
+        if (dlCell) {
+          dlCell.classList.add('done-flash');
+          setTimeout(function () { dlCell.classList.remove('done-flash'); }, 850);
+        }
+      }
+      wasFocusUl = running && focusUl;
       if (wasRunning && !running && hasDl) {
         clearTimeout(flashTimer);
         var cells = stage.querySelectorAll('.sc-quad .sc-cell');
@@ -348,30 +388,42 @@
         }
       });
 
-      // embedded website latency
+      // embedded website latency (surgical DOM update so single-card click never disturbs other cards)
       var curPingSig = JSON.stringify(S.ping) + ':' + !!S.probing + ':' + (S.probingHost || '');
       if (curPingSig !== pingSig) {
         var finishedNow = wasProbing && !S.probing;
         var prevHost = wasProbingHost;
+        var allProbing = !!S.probing && !S.probingHost;
         pingSig = curPingSig;
         wasProbing = !!S.probing;
         wasProbingHost = S.probingHost || '';
-        setProbeBtn(S.probing);
+        setProbeBtn(allProbing, S.probing);
         ['cn', 'global'].forEach(function (k) {
           var list = (S.ping && S.ping[k]) || [], eg = egress[k] || {};
-          pingEgress[k].textContent = eg.ip ? (eg.ip + (eg.loc ? ' · ' + eg.loc : '')) : '';
+          pingEgressTxt[k].textContent = eg.ip ? ('出口 ' + eg.ip + (eg.loc ? ' · ' + eg.loc : '')) : '';
           pingEgress[k].style.display = eg.ip ? '' : 'none';
-          pingLists[k].innerHTML = '';
-          if (!list.length) pingLists[k].appendChild(h('div', { class: 'sc-empty', text: '尚未探测，点击右上角「全部探测」' }));
-          list.forEach(function (it, idx) {
+          var keysSig = list.map(function (it) { return it.host + '|' + it.name; }).join(',');
+          if (keysSig !== listKeys[k]) {
+            listKeys[k] = keysSig;
+            rowMaps[k] = {};
+            pingLists[k].innerHTML = '';
+            if (!list.length) pingLists[k].appendChild(h('div', { class: 'sc-empty', text: '尚未探测，点击右上角「全部探测」' }));
+            list.forEach(function (it, idx) {
+              var rec = createPingRow(it, k, idx);
+              rowMaps[k][it.host] = rec;
+              pingLists[k].appendChild(rec.el);
+            });
+          }
+          list.forEach(function (it) {
+            var rec = rowMaps[k][it.host];
+            if (!rec) return;
             var rowProbing = !!S.probing && (!S.probingHost || S.probingHost === it.host);
             var pop = finishedNow && (!prevHost || prevHost === it.host);
-            pingLists[k].appendChild(pingRow(it, k, rowProbing, pop, idx));
+            patchPingRow(rec, it, rowProbing, !!S.probingHost, pop);
           });
           var v = list.map(function (item) { return item.current; }).filter(function (x) { return typeof x === 'number' && x > 0; });
           var avg = v.length ? v.reduce(function (a, b) { return a + b; }, 0) / v.length : null;
-          var groupProbing = !!S.probing && (!S.probingHost || list.some(function (it) { return it.host === S.probingHost; }));
-          pingSums[k].textContent = groupProbing
+          pingSums[k].textContent = allProbing
             ? '探测中…'
             : (avg == null ? '--' : '均值 ' + U.fmt(avg, 0) + ' ms') + ' · ' + v.length + '/' + list.length;
         });
@@ -443,7 +495,12 @@
         var mean = a.reduce(function (x, y) { return x + y; }, 0) / a.length;
         return U.speedText(mean, S.unit) + ' ' + uLabel;
       };
-      var stat = function (l, v, c) { return h('div', { class: 'sc-summary-item ' + (c || '') }, [h('span', { text: l }), h('strong', { text: v })]); };
+      var stat = function (ico, l, v, c) {
+        return h('div', { class: 'sc-summary-item ' + (c || '') }, [
+          h('span', { class: 'sc-sum-lbl' }, [U.icon(ico, 13), h('span', { text: l })]),
+          h('strong', { text: v })
+        ]);
+      };
 
       var bar = h('div', { class: 'sc-range' }, RANGES.map(function (r) {
         return h('button', { class: 'sc-range-btn' + (S.historyRange === r[0] ? ' active' : ''), text: r[0] === 'all' ? '全部' : r[0].toUpperCase(), onclick: function () { S.historyRange = r[0]; sig = ''; render(); } });
@@ -451,20 +508,22 @@
       var body = h('tbody');
       if (!rows.length) body.appendChild(h('tr', {}, [h('td', { colspan: 9, class: 'sc-empty', text: '该时间范围内暂无测速记录' })]));
       rows.forEach(function (r) {
+        var pg = U.pingGrade(typeof r.ping === 'number' ? r.ping : null);
         body.appendChild(h('tr', {}, [
-          h('td', { text: r.time }),
+          h('td', { class: 'sc-mono', text: r.time }),
           h('td', {}, [h('span', { class: 'tag ' + (r.region === 'cn' ? 'cn' : 'global'), text: r.region === 'cn' ? '国内' : '国际' })]),
-          h('td', { text: r.engine || '-' }), h('td', { text: (r.server || '-') + (r.ip ? ' (' + r.ip + ')' : '') }),
+          h('td', {}, [h('span', { class: 'sc-eng-tag', text: r.engine || '-' })]),
+          h('td', { class: 'sc-td-srv', text: (r.server || '-') + (r.ip ? ' (' + r.ip + ')' : '') }),
           bwCell('dl', '↓', r.download, max), bwCell('ul', '↑', r.upload, max),
-          h('td', { class: 'sc-num', text: r.ping == null ? '--' : U.fmt(r.ping, 0) + ' ms' }),
-          h('td', { class: 'sc-num', text: r.jitter == null ? '--' : U.fmt(r.jitter, 0) + ' ms' }),
-          h('td', { class: 'sc-num', text: r.loss == null ? '--' : U.fmt(r.loss, 0) + '%' })
+          h('td', { class: 'sc-num sc-r sc-pg-' + pg.cls, text: r.ping == null ? '--' : U.fmt(r.ping, 0) + ' ms' }),
+          h('td', { class: 'sc-num sc-r', text: r.jitter == null ? '--' : U.fmt(r.jitter, 0) + ' ms' }),
+          h('td', { class: 'sc-num sc-r', text: r.loss == null ? '--' : U.fmt(r.loss, 0) + '%' })
         ]));
       });
 
-      var regBar = h('div', { class: 'sc-segs' }, [['all', '全部'], ['cn', '国内'], ['global', '国际']].map(function (reg) {
+      var regBar = h('div', { class: 'sc-seg sc-segs' }, [['all', '全部'], ['cn', '国内'], ['global', '国际']].map(function (reg) {
         return h('button', {
-          class: 'sc-seg' + ((S.historyRegion || 'all') === reg[0] ? ' active' : ''),
+          class: 'sc-seg-btn sc-seg' + ((S.historyRegion || 'all') === reg[0] ? ' active' : ''),
           text: reg[1],
           onclick: function () { S.historyRegion = reg[0]; render(); }
         });
@@ -500,19 +559,28 @@
 
       node.innerHTML = '';
       node.appendChild(h('div', { class: 'sc-card sc-animate-in' }, [
-        h('div', { class: 'sc-card-title' }, [h('h2', { text: '趋势与统计' }), h('span', { class: 'hint', text: '下载 ↓ / 上传 ↑ 历史曲线' })]),
-        h('div', { class: 'sc-summary sc-hist-summary' }, [stat('记录总数', String(rows.length)), stat('↓ 平均下载', avg(dl), 'dl'), stat('↑ 平均上传', avg(ul), 'ul'), stat('★ 峰值下载', dl.length ? U.speedText(Math.max.apply(null, dl), S.unit) + ' ' + uLabel : '--', 'dl')]),
+        h('div', { class: 'sc-card-title' }, [h('h2', { class: 'sc-h2-ico' }, [U.icon('history', 16), h('span', { text: '趋势与统计' })]), h('span', { class: 'hint', text: '悬停曲线查看单次详细数据' })]),
+        h('div', { class: 'sc-summary sc-hist-summary' }, [
+          stat('list', '记录总数', String(rows.length), ''),
+          stat('download', '平均下载', avg(dl), 'dl'),
+          stat('upload', '平均上传', avg(ul), 'ul'),
+          stat('trophy', '峰值下载', dl.length ? U.speedText(Math.max.apply(null, dl), S.unit) + ' ' + uLabel : '--', 'dl')
+        ]),
         C.trend(rows, S.unit)
       ]));
       node.appendChild(h('div', { class: 'sc-card sc-animate-in' }, [
-        h('div', { class: 'sc-card-title' }, [h('h2', { text: '全部记录' }), h('span', { class: 'hint', text: '显示 ' + rows.length + ' / ' + S.history.length + ' 条' })]),
+        h('div', { class: 'sc-card-title' }, [h('h2', { class: 'sc-h2-ico' }, [U.icon('list', 16), h('span', { text: '全部记录' })]), h('span', { class: 'hint', text: '显示 ' + rows.length + ' / ' + S.history.length + ' 条' })]),
         h('div', { class: 'sc-table-toolbar' }, [h('div', { class: 'sc-row' }, [bar, regBar]), h('div', { class: 'sc-row' }, [
           h('button', { class: 'sc-btn sm', onclick: function () { exportRows(S, 'csv'); } }, [U.icon('export', 13), h('span', { text: '导出 CSV' })]),
           h('button', { class: 'sc-btn sm', onclick: function () { exportRows(S, 'json'); } }, [U.icon('export', 13), h('span', { text: '导出 JSON' })]),
           clearBtn
         ])]),
         h('div', { class: 'sc-table-wrap' }, [h('table', { class: 'sc-table' }, [
-          h('thead', {}, [h('tr', {}, ['时间', '区域', '引擎', '节点', '↓ 下载带宽', '↑ 上传带宽', '延迟', '抖动', '丢包'].map(function (t) { return h('th', { text: t }); }))]), body
+          h('thead', {}, [h('tr', {}, [
+            h('th', { text: '时间' }), h('th', { text: '区域' }), h('th', { text: '引擎' }), h('th', { text: '节点' }),
+            h('th', { text: '↓ 下载带宽' }), h('th', { text: '↑ 上传带宽' }),
+            h('th', { class: 'sc-r', text: '延迟' }), h('th', { class: 'sc-r', text: '抖动' }), h('th', { class: 'sc-r', text: '丢包' })
+          ])]), body
         ])])
       ]));
     }
@@ -586,15 +654,18 @@
         rSel.className = 'sc-t-region';
         rSel.onchange = function () { it.region = rSel.value; syncTextarea(); };
         var nInp = h('input', { type: 'text', value: it.name, placeholder: '站点名称', oninput: function () { it.name = nInp.value; syncTextarea(); } });
-        var hInp = h('input', { type: 'text', value: it.host, placeholder: '域名 (如 www.baidu.com)', oninput: function () { it.host = hInp.value; syncTextarea(); } });
-        var ipInp = h('input', { type: 'text', value: it.ip, placeholder: '固定 IP（可选）', oninput: function () { it.ip = ipInp.value; syncTextarea(); } });
+        var hInp = h('input', { type: 'text', class: 'sc-mono-inp', value: it.host, placeholder: '域名 (如 www.baidu.com)', oninput: function () { it.host = hInp.value; syncTextarea(); } });
+        var ipInp = h('input', { type: 'text', class: 'sc-mono-inp', value: it.ip, placeholder: '固定 IP（可选）', oninput: function () { it.ip = ipInp.value; syncTextarea(); } });
         var mSel = sel([['icmp', 'ICMP'], ['https', 'HTTPS']], it.mode);
         mSel.className = 'sc-t-mode';
         mSel.onchange = function () { it.mode = mSel.value; syncTextarea(); };
-        var delBtn = h('button', { class: 'sc-btn sm sc-t-del', title: '删除站点', text: '✕', onclick: function () {
+        var delBtn = h('button', { class: 'sc-btn sm sc-t-del', title: '删除站点', onclick: function () {
           targetRows.splice(idx, 1); syncTextarea(); renderTargetList();
-        } });
-        targetListEl.appendChild(h('div', { class: 'sc-target-row' }, [rSel, nInp, hInp, ipInp, mSel, delBtn]));
+        } }, [U.icon('trash', 13)]);
+        targetListEl.appendChild(h('div', { class: 'sc-target-row' }, [
+          h('div', { class: 'sc-t-ico' }, [U.siteIcon(it.name, it.host, it.region)]),
+          rSel, nInp, hInp, ipInp, mSel, delBtn
+        ]));
       });
     }
     renderTargetList();
@@ -609,24 +680,24 @@
       } });
     })));
 
-    var addTargetBtn = h('button', { class: 'sc-btn sm', id: 'sc-add-target', text: '+ 添加自定义站点', onclick: function () {
+    var addTargetBtn = h('button', { class: 'sc-btn sm', id: 'sc-add-target', onclick: function () {
       targetRows.push({ region: 'cn', name: '', host: '', ip: '', mode: 'icmp' });
       renderTargetList();
-    } });
+    } }, [U.icon('plus', 13), h('span', { text: '添加自定义站点' })]);
 
     var schedule = sel([['off', '关闭'], ['6h', '每 6 小时'], ['12h', '每 12 小时'], ['1d', '每天'], ['7d', '每周']], cfg.schedule || 'off');
     var retention = h('input', { type: 'number', min: '1', max: '365', value: String(cfg.retention || 30) });
     var baseline = h('input', { type: 'number', min: '0', max: '100000', value: String(cfg.baselineMbps || 0) });
 
-    var saveLabel = h('span', { text: '保存设置' });
-    var saveIcon = h('span', { class: 'sc-btn-ico' }, [U.icon('save', 15)]);
-    var saveBtn = h('button', { class: 'sc-btn primary', onclick: function () {
+    function doSave() {
       saveBtn.disabled = true;
+      quickSaveBtn.disabled = true;
       A.saveConfig({
         engine: engine.value, serverSource: source.value, cnServerList: cnList.value, globalServerList: glList.value,
         targets: targets.value, schedule: schedule.value, retention: Number(retention.value) || 30, baselineMbps: Number(baseline.value) || 0
       }).then(function () {
         saveBtn.disabled = false;
+        quickSaveBtn.disabled = false;
         U.toast('设置已保存');
         saveIcon.innerHTML = ''; saveIcon.appendChild(U.icon('check', 15));
         saveLabel.textContent = '已保存';
@@ -634,32 +705,69 @@
           saveIcon.innerHTML = ''; saveIcon.appendChild(U.icon('save', 15));
           saveLabel.textContent = '保存设置';
         }, 1200);
-      }).catch(function (e) { saveBtn.disabled = false; U.toast('保存失败: ' + e, true); });
-    } }, [saveIcon, saveLabel]);
+      }).catch(function (e) { saveBtn.disabled = false; quickSaveBtn.disabled = false; U.toast('保存失败: ' + e, true); });
+    }
+    var saveLabel = h('span', { text: '保存设置' });
+    var saveIcon = h('span', { class: 'sc-btn-ico' }, [U.icon('save', 15)]);
+    var saveBtn = h('button', { class: 'sc-btn primary', onclick: doSave }, [saveIcon, saveLabel]);
+    var quickSaveBtn = h('button', { class: 'sc-btn primary sm', onclick: doSave }, [U.icon('save', 13), h('span', { text: '立即保存' })]);
 
-    function sec(title, hint, body) {
-      return h('div', { class: 'sc-card sc-animate-in' }, [h('div', { class: 'sc-card-title' }, [h('h2', { text: title }), h('span', { class: 'hint', text: hint })]), body]);
+    // Version & One-click Update card
+    var updCur = h('strong', { class: 'sc-mono', text: S.update.current || '0.6.0-r1' });
+    var updLat = h('strong', { class: 'sc-mono', text: S.update.latest || '--' });
+    var updMsg = h('span', { class: 'sc-upd-msg', text: S.update.message || '点击检查 GitHub 最新版本' });
+    var chkUpdBtn = h('button', { class: 'sc-btn sm', id: 'sc-check-update', onclick: function () { A.checkUpdate(false); } }, [U.icon('update', 13), h('span', { text: '检查更新' })]);
+    var runUpdBtn = h('button', { class: 'sc-btn primary sm', id: 'sc-do-update', onclick: function () { A.doUpdate(); } }, [U.icon('download', 13), h('span', { text: '一键更新' })]);
+
+    function updateSettingsCard() {
+      var u = S.update || {};
+      updCur.textContent = u.current || '0.6.0-r1';
+      updLat.textContent = u.latest || '--';
+      updMsg.textContent = u.checking ? '正在检查 GitHub 最新版本…' : (u.message || '点击检查 GitHub 最新版本');
+      updMsg.className = 'sc-upd-msg' + (u.has_update ? ' has-new' : '');
+      chkUpdBtn.disabled = !!(u.checking || u.updating);
+      runUpdBtn.disabled = !!u.updating;
+      runUpdBtn.style.display = (u.has_update || u.updating) ? '' : 'none';
+    }
+    updateSettingsCard();
+
+    function sec(ico, title, hint, body, extra) {
+      return h('div', { class: 'sc-card sc-animate-in' }, [
+        h('div', { class: 'sc-card-title' }, [
+          h('h2', { class: 'sc-h2-ico' }, [U.icon(ico, 16), h('span', { text: title })]),
+          extra || h('span', { class: 'hint', text: hint })
+        ]),
+        body
+      ]);
     }
 
     var node = h('div', { class: 'sc-view' }, [
-      sec('测速引擎', '一般无需修改', h('div', {}, [
+      sec('update', '版本与在线更新', '自动匹配 apk / ipk 安装包并平滑重启', h('div', { class: 'sc-upd-bar' }, [
+        h('div', { class: 'sc-upd-meta' }, [
+          h('span', { class: 'sc-upd-pill' }, ['当前版本 ', updCur]),
+          h('span', { class: 'sc-upd-pill' }, ['最新版本 ', updLat]),
+          updMsg
+        ]),
+        h('div', { class: 'sc-row' }, [chkUpdBtn, runUpdBtn])
+      ]), quickSaveBtn),
+      sec('server', '测速引擎', '一般无需修改', h('div', {}, [
         h('div', { class: 'sc-controls' }, [field('测速引擎', engine), field('节点来源', source)]),
         h('div', { class: 'sc-controls' }, [field('国内节点 JSON', cnList), field('海外节点 JSON', glList)]),
-        h('p', { class: 'sc-note', text: '国内线路默认直连国内骨干节点（绕过透明代理）；海外线路经系统默认路由。' })
+        h('p', { class: 'sc-note', text: '国内线路默认直连国内骨干节点（绕过透明代理）；海外线路经系统默认路由，支持 Cloudflare Anycast 与多区域 Speedtest 节点。' })
       ])),
-      sec('延迟站点管理', '可视化增删站点，或点击预设一键添加', h('div', { class: 'sc-target-editor' }, [
+      sec('radar', '延迟站点管理', '可视化增删站点，或点击预设一键添加', h('div', { class: 'sc-target-editor' }, [
         presetsBar,
-        h('div', { class: 'sc-target-head' }, ['区域', '名称', '域名', '固定 IP (可选)', '模式', ''].map(function (t) { return h('span', { text: t }); })),
+        h('div', { class: 'sc-target-head' }, ['', '区域', '名称', '域名', '固定 IP (可选)', '模式', ''].map(function (t) { return h('span', { text: t }); })),
         targetListEl,
         h('div', { class: 'sc-row', style: { marginTop: '12px', justifyContent: 'space-between' } }, [addTargetBtn]),
         h('details', { class: 'sc-adv-raw' }, [h('summary', { text: '高级：批量文本编辑（CSV）' }), targets])
       ])),
-      sec('计划任务与基线', '历史记录持久化保存在路由器 /etc/speedcenter', h('div', {}, [
+      sec('clock', '计划任务与基线', '历史记录持久化保存在路由器 /etc/speedcenter', h('div', {}, [
         h('div', { class: 'sc-controls' }, [field('定时测速', schedule), field('历史保留天数', retention), field('套餐带宽 Mbps（0=不显示达标率）', baseline)]),
         h('div', { class: 'sc-row end', style: { marginTop: '16px' } }, [saveBtn])
       ]))
     ]);
-    return { node: node, update: function () {} };
+    return { node: node, update: updateSettingsCard };
   }
 
   SC.views = { overview: overview, history: history, settings: settings };

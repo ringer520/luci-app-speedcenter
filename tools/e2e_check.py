@@ -57,6 +57,7 @@ def main():
         check("idle pill hidden when idle", not page.locator(".sc-pill").is_visible())
         check("custom plugin SVG logo rendered", page.locator(".sc-logo svg").count() == 1)
         check("github link present in header", "ringer520/luci-app-speedcenter" in (page.locator("#sc-github-link").get_attribute("href") or ""))
+        check("update button present in header", page.locator("#sc-update-btn").count() == 1)
         check("telemetry bar has 3 compact items", page.locator(".sc-telemetry-bar .sc-t-item").count() == 3)
         check("cn node selector has auto + 3 nodes", page.locator("#sc-cn-node option").count() == 4)
         page.select_option("#sc-cn-node", "tencent")
@@ -93,10 +94,10 @@ def main():
         page.wait_for_function("() => !document.querySelector('#sc-ping-all').disabled", timeout=8000)
         check("latency probe completes", page.locator(".sc-ping-row.probing").count() == 0)
 
-        # ---- Single-site click-to-probe ----
+        # ---- Single-site click-to-probe (surgical: only 1 row changes, ping-all button text untouched) ----
         page.locator(".sc-ping-row").first.click()
         time.sleep(0.15)
-        check("single-site click probes only 1 row", page.locator(".sc-ping-row.probing").count() == 1)
+        check("single-site click probes only 1 row", page.locator(".sc-ping-row.probing").count() == 1 and "全部探测" in page.locator("#sc-ping-all").inner_text())
         page.wait_for_function("() => !document.querySelector('#sc-ping-all').disabled", timeout=8000)
         check("single-site probe completes", page.locator(".sc-ping-row.probing").count() == 0)
 
@@ -145,6 +146,7 @@ def main():
         page.locator(".sc-tab").nth(2).click()
         time.sleep(0.4)
         check("visual target editor rows present", page.locator(".sc-target-row").count() >= 12)
+        check("check-update button present in settings", page.locator("#sc-check-update").count() == 1)
         before_rows = page.locator(".sc-target-row").count()
         page.locator(".sc-preset-chip").first.click()
         time.sleep(0.2)
@@ -167,8 +169,8 @@ def main():
         # ---- Theme toggle (auto -> light -> dark) ----
         start_theme = page.locator(".sc-app").get_attribute("data-theme")
         check("default theme is auto (no forced attr)", start_theme is None, str(start_theme))
-        page.locator("button.sc-icon-btn").click()  # auto -> light
-        page.locator("button.sc-icon-btn").click()  # light -> dark
+        page.locator("#sc-theme-btn").click()  # auto -> light
+        page.locator("#sc-theme-btn").click()  # light -> dark
         time.sleep(0.3)
         theme = page.locator(".sc-app").get_attribute("data-theme")
         check("theme toggles to dark", theme == "dark", str(theme))

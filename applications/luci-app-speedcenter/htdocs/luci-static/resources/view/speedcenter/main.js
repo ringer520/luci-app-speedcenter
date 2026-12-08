@@ -4,7 +4,7 @@
 'require ui';
 
 const SC_BASE = 'speedcenter/';
-const SC_VER = '6.0.0';
+const SC_VER = '6.1.0';
 
 function verUrl(file) {
 	const u = L.resource(SC_BASE + file);
@@ -15,6 +15,9 @@ const callStatus = rpc.declare({ object: 'speedcenter', method: 'status', expect
 const callResult = rpc.declare({ object: 'speedcenter', method: 'result', expect: { '': {} } });
 const callHistory = rpc.declare({ object: 'speedcenter', method: 'history', params: [ 'from', 'to', 'limit' ], expect: { '': {} } });
 const callHistoryClear = rpc.declare({ object: 'speedcenter', method: 'history_clear', expect: { '': {} } });
+const callCheckUpdate = rpc.declare({ object: 'speedcenter', method: 'check_update', expect: { '': {} } });
+const callDoUpdate = rpc.declare({ object: 'speedcenter', method: 'do_update', expect: { '': {} } });
+const callUpdateStatus = rpc.declare({ object: 'speedcenter', method: 'update_status', expect: { '': {} } });
 const callPing = rpc.declare({ object: 'speedcenter', method: 'ping', expect: { '': {} } });
 const callConfig = rpc.declare({ object: 'speedcenter', method: 'config', expect: { '': {} } });
 const callStart = rpc.declare({ object: 'speedcenter', method: 'start', params: [ 'engine', 'region', 'server_source', 'cn_node', 'global_node' ], expect: { '': {} } });
@@ -98,6 +101,9 @@ return view.extend({
 			getResult: () => callResult(),
 			getHistory: () => callHistory(0, 0, 300).then((r) => r.entries || []),
 			clearHistory: () => callHistoryClear(),
+			checkUpdate: () => callCheckUpdate(),
+			doUpdate: () => callDoUpdate(),
+			getUpdateStatus: () => callUpdateStatus(),
 			getPing: () => callPing(),
 			startSpeed: (opts) => callStart(opts.engine, opts.region, opts.serverSource || 'auto', opts.cnNode || 'auto', opts.globalNode || 'auto'),
 			stopSpeed: () => callStop(),

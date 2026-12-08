@@ -107,18 +107,19 @@
     node.appendChild(maxT);
 
     this.t = { dl: 0, ul: 0, max: 1000, focus: 'dl', running: false, hasDl: false, hasUl: false, unit: 'mbps' };
-    this.v = { dl: 0, ul: 0 };
+    this.v = { dl: 0, ul: 0, needle: 0, disp: 0, cometR: D.rO };
     this.onFrame = null;
     var born = performance.now(), prevT = born, lit = -1, lastMax = 0, lastUnit = '', lastMode = '';
 
     this.set = function (p) { Object.assign(self.t, p); };
-    this.reset = function () { self.v.dl = 0; self.v.ul = 0; };
+    this.reset = function () { self.v.dl = 0; self.v.ul = 0; self.v.needle = 0; self.v.disp = 0; self.v.cometR = D.rO; };
 
     function frame(now) {
       if (!node.isConnected && now - born > 1500) return;       // detached view → stop the loop
       var dt = Math.min(0.05, Math.max(0.004, (now - prevT) / 1000));
       prevT = now;
       var alpha = 1 - Math.exp(-dt * 7.2);
+      var sweepAlpha = 1 - Math.exp(-dt * 6.0);
       var t = self.t, v = self.v;
       v.dl += (t.dl - v.dl) * alpha;
       v.ul += (t.ul - v.ul) * alpha;
@@ -128,17 +129,26 @@
       var max = t.max || 1000;
       var rDl = Math.min(1, v.dl / max), rUl = Math.min(1, v.ul / max);
       var ulFocus = t.running && t.focus === 'ul';
-      var rN = ulFocus ? rUl : rDl;
+      var targetNeedle = ulFocus ? rUl : rDl;
+      var targetDisp = ulFocus ? v.ul : v.dl;
+      var targetR = ulFocus ? D.rI : D.rO;
+
+      v.needle += (targetNeedle - v.needle) * sweepAlpha;
+      v.disp += (targetDisp - v.disp) * sweepAlpha;
+      v.cometR += (targetR - v.cometR) * sweepAlpha;
+      if (Math.abs(targetNeedle - v.needle) < 0.001) v.needle = targetNeedle;
+      if (Math.abs(targetDisp - v.disp) < 0.05) v.disp = targetDisp;
 
       fgO.setAttribute('stroke-dasharray', (D.arcO * rDl).toFixed(1) + ' ' + D.arcO.toFixed(1));
       fgI.setAttribute('stroke-dasharray', (D.arcI * rUl).toFixed(1) + ' ' + D.arcI.toFixed(1));
-      var c = polar(D.cx, D.cy, ang(rDl), D.rO);
+      var c = polar(D.cx, D.cy, ang(v.needle), v.cometR);
       comet.setAttribute('cx', c[0].toFixed(1));
       comet.setAttribute('cy', c[1].toFixed(1));
-      comet.setAttribute('opacity', rDl > 0.008 ? 1 : 0);
-      needle.style.transform = 'rotate(' + (ang(rN) + 90).toFixed(2) + 'deg)';
+      comet.setAttribute('stroke', ulFocus ? '#2dd4bf' : '#38bdf8');
+      comet.setAttribute('opacity', v.needle > 0.008 ? 1 : 0);
+      needle.style.transform = 'rotate(' + (ang(v.needle) + 90).toFixed(2) + 'deg)';
 
-      var nLit = rN > 0.005 ? Math.round(rN * TICKS) : -1;
+      var nLit = v.needle > 0.005 ? Math.round(v.needle * TICKS) : -1;
       if (nLit !== lit || ulFocus !== (lastMode === 'ul')) {
         var col = ulFocus ? 'var(--sc-up)' : 'var(--sc-accent)';
         for (var i = 0; i < ticks.length; i++) {
@@ -149,11 +159,12 @@
         lit = nLit;
       }
 
-      valT.textContent = ulFocus && t.hasUl ? U.speedText(v.ul, t.unit) : t.hasDl ? U.speedText(v.dl, t.unit) : '--';
+      valT.textContent = (ulFocus ? (t.hasUl || v.disp > 0.05) : t.hasDl) ? U.speedText(v.disp, t.unit) : '--';
       var mode = ulFocus ? 'ul' : 'dl';
       if (mode !== lastMode) {
         modeT.textContent = ulFocus ? '↑ UPLOAD LIVE' : '↓ DOWNLOAD';
         modeT.setAttribute('fill', ulFocus ? 'var(--sc-up)' : 'var(--sc-accent)');
+        node.classList.toggle('ul-phase', ulFocus);
         lastMode = mode;
       }
       var u = t.unit || 'mbps';

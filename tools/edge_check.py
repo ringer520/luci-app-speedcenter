@@ -63,15 +63,15 @@ with sync_playwright() as p:
     check("clear history empties table", page.locator(".sc-table tbody td.sc-empty").count() == 1)
 
     # 5. theme toggle persists across tab switches (auto -> light -> dark)
-    page.locator("button.sc-icon-btn").click()
-    page.locator("button.sc-icon-btn").click()
+    page.locator("#sc-theme-btn").click()
+    page.locator("#sc-theme-btn").click()
     page.locator(".sc-tab").nth(1).click()
     page.locator(".sc-tab").nth(0).click()
     check("theme persists across tabs", page.locator(".sc-app").get_attribute("data-theme") == "dark")
 
     # 6. rapid theme toggling (3-state cycle must stay valid)
     for _ in range(6):
-        page.locator("button.sc-icon-btn").click()
+        page.locator("#sc-theme-btn").click()
     check("rapid theme toggle stable", page.locator(".sc-app").get_attribute("data-theme") in ("light", "dark", None))
 
     # 7. stop button during run
